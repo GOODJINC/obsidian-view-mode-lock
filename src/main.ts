@@ -1,4 +1,5 @@
 import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { getTranslations } from "./i18n";
 import { DEFAULT_SETTINGS, LockRule, ViewModeLockMode, ViewModeLockSettings, ViewModeLockSettingTab } from "./settings";
 
 type LockDecision = ViewModeLockMode | "off" | "none";
@@ -10,10 +11,11 @@ export default class ViewModeLockPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.addSettingTab(new ViewModeLockSettingTab(this.app, this));
+		const translations = getTranslations();
 
 		this.addCommand({
 			id: "toggle-current-note-lock",
-			name: "Toggle lock for current note",
+			name: translations.commandToggleCurrent,
 			checkCallback: (checking) => {
 				const file = this.getActiveMarkdownFile();
 				if (!file) return false;
@@ -24,7 +26,7 @@ export default class ViewModeLockPlugin extends Plugin {
 
 		this.addCommand({
 			id: "toggle-global-lock",
-			name: "Toggle global reading lock",
+			name: translations.commandToggleGlobal,
 			callback: () => void this.toggleGlobalLock()
 		});
 
@@ -156,19 +158,21 @@ export default class ViewModeLockPlugin extends Plugin {
 	}
 
 	private async toggleCurrentNoteLock(file: TFile): Promise<void> {
+		const translations = getTranslations();
 		const next: Exclude<LockDecision, "none"> = this.getDecision(file) === "reading" ? "off" : "reading";
 		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
 			frontmatter[this.settings.overrideProperty] = next;
 		});
 
-		new Notice(next === "reading" ? "Reading lock enabled for this note." : "Reading lock disabled for this note.");
+		new Notice(next === "reading" ? translations.noteLockEnabled : translations.noteLockDisabled);
 		await this.enforceActiveLeaf();
 	}
 
 	private async toggleGlobalLock(): Promise<void> {
+		const translations = getTranslations();
 		this.settings.globalLockEnabled = !this.settings.globalLockEnabled;
 		await this.saveSettings();
-		new Notice(this.settings.globalLockEnabled ? "Global reading lock enabled." : "Global reading lock disabled.");
+		new Notice(this.settings.globalLockEnabled ? translations.globalLockEnabled : translations.globalLockDisabled);
 		await this.enforceActiveLeaf();
 	}
 }

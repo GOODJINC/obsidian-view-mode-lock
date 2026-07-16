@@ -10,6 +10,7 @@ Lock Obsidian notes to Reading, Live Preview, or Source mode.
 - Create rules by folder, tag, or property value.
 - Override rules for individual notes.
 - Works on desktop, mobile, and tablet.
+- Uses Korean when Obsidian's app language is Korean; otherwise uses English.
 - Uses Obsidian's metadata cache to stay lightweight.
 
 ## Usage
@@ -21,6 +22,10 @@ Open **Settings → View Mode Lock**.
 - Suggested folders, tags, properties, and property values appear while typing.
 
 Folder rules include subfolders. If multiple rules match, the first matching rule is used.
+
+## Language
+
+View Mode Lock follows the language selected in **Obsidian → Settings → General → Language**. It uses Korean when Obsidian is set to Korean and English for every other language. The system language is not used.
 
 ### Note-level override
 

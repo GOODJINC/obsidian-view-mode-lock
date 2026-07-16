@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, PluginSettingTab, Setting } from "obsidian";
+import { getTranslations } from "./i18n";
 import type ViewModeLockPlugin from "./main";
 
 export interface ViewModeLockSettings {
@@ -80,6 +81,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 	}
 
 	display(): void {
+		const translations = getTranslations();
 		const { containerEl } = this;
 		for (const suggestion of this.suggestions) suggestion.close();
 		this.suggestions = [];
@@ -87,12 +89,12 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 		containerEl.createEl("h2", { text: "View Mode Lock" });
 		containerEl.createEl("p", {
-			text: "A note-level override always takes precedence over the global setting."
+			text: translations.settingsIntro
 		});
 
 		new Setting(containerEl)
-			.setName("Lock all Markdown notes")
-			.setDesc("Open Markdown notes in Reading view and return them to Reading view when the mode changes.")
+			.setName(translations.lockAllName)
+			.setDesc(translations.lockAllDesc)
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
 					this.plugin.settings.globalLockEnabled = value;
@@ -102,8 +104,8 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 
 		const overridePropertySetting = new Setting(containerEl)
-			.setName("Note-level override property")
-			.setDesc("Default: view-mode-lock. Use reading, live-preview, or source to lock a note; use off to exempt it from all general rules.")
+			.setName(translations.overrideName)
+			.setDesc(translations.overrideDesc)
 			.addText((text) =>
 				text
 					.setPlaceholder(DEFAULT_SETTINGS.overrideProperty)
@@ -117,17 +119,17 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 		overridePropertySetting.settingEl.addClass("view-mode-lock-override-property");
 
-		containerEl.createEl("h3", { text: "Lock rules" });
+		containerEl.createEl("h3", { text: translations.rulesHeading });
 		containerEl.createEl("p", {
-			text: "A matching rule locks a note to its selected view mode. Note-level overrides remain higher priority."
+			text: translations.rulesDesc
 		});
 		const catalog = this.collectSuggestionCatalog();
 
 		for (const [index, rule] of this.plugin.settings.rules.entries()) {
 			const card = containerEl.createDiv({ cls: "view-mode-lock-rule-card" });
 			const header = new Setting(card)
-				.setName(`Rule ${index + 1}`)
-				.setDesc(rule.enabled ? "Enabled" : "Disabled");
+				.setName(translations.rule(index + 1))
+				.setDesc(rule.enabled ? translations.enabled : translations.disabled);
 			header.settingEl.addClass("view-mode-lock-rule-header");
 
 			header.addToggle((toggle) =>
@@ -139,9 +141,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 			header.addDropdown((dropdown) =>
 				dropdown
-					.addOption("folder", "Folder")
-					.addOption("tag", "Tag")
-					.addOption("property", "Property")
+					.addOption("folder", translations.folder)
+					.addOption("tag", translations.tag)
+					.addOption("property", translations.property)
 					.setValue(rule.kind)
 					.onChange(async (value) => {
 						rule.kind = value as LockRuleKind;
@@ -151,9 +153,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 			header.addDropdown((dropdown) =>
 				dropdown
-					.addOption("reading", "Reading")
-					.addOption("live-preview", "Live Preview")
-					.addOption("source", "Source")
+					.addOption("reading", translations.reading)
+					.addOption("live-preview", translations.livePreview)
+					.addOption("source", translations.source)
 					.setValue(rule.mode)
 					.onChange(async (value) => {
 						rule.mode = value as ViewModeLockMode;
@@ -161,7 +163,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 					})
 			);
 			header.addExtraButton((button) =>
-				button.setIcon("trash-2").setTooltip("Delete rule").onClick(async () => {
+				button.setIcon("trash-2").setTooltip(translations.deleteRule).onClick(async () => {
 					this.plugin.settings.rules = this.plugin.settings.rules.filter((candidate) => candidate.id !== rule.id);
 					await this.saveRules();
 					this.display();
@@ -169,9 +171,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 
 			const patternLabels = {
-				folder: ["Folder", "Select an existing folder. Notes in subfolders are included."],
-				tag: ["Tag", "Select an existing tag or enter one with or without #."],
-				property: ["Property name", "Select an existing frontmatter property."]
+				folder: [translations.folder, translations.folderDesc],
+				tag: [translations.tag, translations.tagDesc],
+				property: [translations.propertyName, translations.propertyNameDesc]
 			} as const;
 			const patternSetting = new Setting(card)
 				.setName(patternLabels[rule.kind][0])
@@ -179,7 +181,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			patternSetting.settingEl.addClass("view-mode-lock-rule-condition");
 			patternSetting.addText((text) => {
 				text
-					.setPlaceholder(rule.kind === "folder" ? "Choose a folder" : rule.kind === "tag" ? "Choose a tag" : "Choose a property")
+					.setPlaceholder(rule.kind === "folder" ? translations.chooseFolder : rule.kind === "tag" ? translations.chooseTag : translations.chooseProperty)
 					.setValue(rule.pattern)
 					.onChange(async (value) => {
 						rule.pattern = value.trim();
@@ -196,12 +198,12 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			});
 			if (rule.kind === "property") {
 				const valueSetting = new Setting(card)
-					.setName("Property value")
-					.setDesc("The rule matches when the property has this exact value.");
+					.setName(translations.propertyValue)
+					.setDesc(translations.propertyValueDesc);
 				valueSetting.settingEl.addClass("view-mode-lock-rule-condition");
 				valueSetting.addText((text) => {
 					text
-						.setPlaceholder("Choose or enter a value")
+						.setPlaceholder(translations.chooseOrEnterValue)
 						.setValue(rule.value)
 						.onChange(async (value) => {
 							rule.value = value.trim();
@@ -222,10 +224,10 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		}
 
 		const addRuleSetting = new Setting(containerEl)
-			.setName("New rule")
-			.setDesc("Add another folder, tag, or property rule.")
+			.setName(translations.newRule)
+			.setDesc(translations.newRuleDesc)
 			.addButton((button) =>
-			button.setButtonText("Add rule").setCta().onClick(async () => {
+			button.setButtonText(translations.addRule).setCta().onClick(async () => {
 				this.plugin.settings.rules.push({
 					id: crypto.randomUUID(),
 					enabled: true,
