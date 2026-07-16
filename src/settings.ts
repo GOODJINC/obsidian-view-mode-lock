@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { AbstractInputSuggest, App, PluginSettingTab, Setting } from "obsidian";
 import type ViewModeLockPlugin from "./main";
 
 export interface ViewModeLockSettings {
@@ -11,6 +11,7 @@ export interface ViewModeLockSettings {
 }
 
 export type LockRuleKind = "folder" | "tag" | "property";
+export type ViewModeLockMode = "reading" | "live-preview" | "source";
 
 export interface LockRule {
 	id: string;
@@ -20,6 +21,8 @@ export interface LockRule {
 	pattern: string;
 	/** Required only by property rules. */
 	value: string;
+	/** View mode applied when this rule matches. */
+	mode: ViewModeLockMode;
 }
 
 export const DEFAULT_SETTINGS: ViewModeLockSettings = {
@@ -28,13 +31,58 @@ export const DEFAULT_SETTINGS: ViewModeLockSettings = {
 	rules: []
 };
 
+/**
+ * Suggestions are built only while the Settings tab is open, keeping normal
+ * vault navigation free from full-vault scans.
+ */
+class ValueSuggest extends AbstractInputSuggest<string> {
+	constructor(
+		app: App,
+		inputEl: HTMLInputElement,
+		private readonly candidates: string[] | (() => string[]),
+		private readonly onChoose: (value: string) => void
+	) {
+		super(app, inputEl);
+		this.limit = 50;
+	}
+
+	getSuggestions(query: string): string[] {
+		const normalized = query.trim().toLowerCase();
+		const candidates = typeof this.candidates === "function" ? this.candidates() : this.candidates;
+		return normalized
+			? candidates.filter((candidate) => candidate.toLowerCase().includes(normalized))
+			: candidates;
+	}
+
+	renderSuggestion(value: string, el: HTMLElement): void {
+		el.setText(value);
+	}
+
+	selectSuggestion(value: string): void {
+		this.setValue(value);
+		this.onChoose(value);
+		this.close();
+	}
+}
+
+interface SuggestionCatalog {
+	folders: string[];
+	tags: string[];
+	properties: string[];
+	propertyValues: Map<string, string[]>;
+}
+
 export class ViewModeLockSettingTab extends PluginSettingTab {
+	private suggestions: ValueSuggest[] = [];
+
 	constructor(app: App, private readonly plugin: ViewModeLockPlugin) {
 		super(app, plugin);
 	}
 
 	display(): void {
 		const { containerEl } = this;
+		for (const suggestion of this.suggestions) suggestion.close();
+		this.suggestions = [];
 		containerEl.empty();
 
 		containerEl.createEl("h2", { text: "View Mode Lock" });
@@ -53,9 +101,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				})
 			);
 
-		new Setting(containerEl)
+		const overridePropertySetting = new Setting(containerEl)
 			.setName("Note-level override property")
-			.setDesc("Default: view-mode-lock. Use reading to lock a note, or off to exempt it from all general rules.")
+			.setDesc("Default: view-mode-lock. Use reading, live-preview, or source to lock a note; use off to exempt it from all general rules.")
 			.addText((text) =>
 				text
 					.setPlaceholder(DEFAULT_SETTINGS.overrideProperty)
@@ -67,24 +115,29 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 						await this.plugin.enforceActiveLeaf();
 					})
 			);
+		overridePropertySetting.settingEl.addClass("view-mode-lock-override-property");
 
 		containerEl.createEl("h3", { text: "Lock rules" });
 		containerEl.createEl("p", {
-			text: "A matching rule locks a note to Reading view. Note-level overrides remain higher priority."
+			text: "A matching rule locks a note to its selected view mode. Note-level overrides remain higher priority."
 		});
+		const catalog = this.collectSuggestionCatalog();
 
-		for (const rule of this.plugin.settings.rules) {
-			const setting = new Setting(containerEl)
-				.setName("Rule")
-				.setDesc("Folder paths include subfolders. Use a tag with or without #.");
+		for (const [index, rule] of this.plugin.settings.rules.entries()) {
+			const card = containerEl.createDiv({ cls: "view-mode-lock-rule-card" });
+			const header = new Setting(card)
+				.setName(`Rule ${index + 1}`)
+				.setDesc(rule.enabled ? "Enabled" : "Disabled");
+			header.settingEl.addClass("view-mode-lock-rule-header");
 
-			setting.addToggle((toggle) =>
+			header.addToggle((toggle) =>
 				toggle.setValue(rule.enabled).onChange(async (value) => {
 					rule.enabled = value;
 					await this.saveRules();
+					this.display();
 				})
 			);
-			setting.addDropdown((dropdown) =>
+			header.addDropdown((dropdown) =>
 				dropdown
 					.addOption("folder", "Folder")
 					.addOption("tag", "Tag")
@@ -96,48 +149,136 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 						this.display();
 					})
 			);
-			setting.addText((text) =>
-				text
-					.setPlaceholder(rule.kind === "folder" ? "Archive" : rule.kind === "tag" ? "published" : "status")
-					.setValue(rule.pattern)
+			header.addDropdown((dropdown) =>
+				dropdown
+					.addOption("reading", "Reading")
+					.addOption("live-preview", "Live Preview")
+					.addOption("source", "Source")
+					.setValue(rule.mode)
 					.onChange(async (value) => {
-						rule.pattern = value.trim();
+						rule.mode = value as ViewModeLockMode;
 						await this.saveRules();
 					})
 			);
-			if (rule.kind === "property") {
-				setting.addText((text) =>
-					text
-						.setPlaceholder("published")
-						.setValue(rule.value)
-						.onChange(async (value) => {
-							rule.value = value.trim();
-							await this.saveRules();
-						})
-				);
-			}
-			setting.addExtraButton((button) =>
+			header.addExtraButton((button) =>
 				button.setIcon("trash-2").setTooltip("Delete rule").onClick(async () => {
 					this.plugin.settings.rules = this.plugin.settings.rules.filter((candidate) => candidate.id !== rule.id);
 					await this.saveRules();
 					this.display();
 				})
 			);
+
+			const patternLabels = {
+				folder: ["Folder", "Select an existing folder. Notes in subfolders are included."],
+				tag: ["Tag", "Select an existing tag or enter one with or without #."],
+				property: ["Property name", "Select an existing frontmatter property."]
+			} as const;
+			const patternSetting = new Setting(card)
+				.setName(patternLabels[rule.kind][0])
+				.setDesc(patternLabels[rule.kind][1]);
+			patternSetting.settingEl.addClass("view-mode-lock-rule-condition");
+			patternSetting.addText((text) => {
+				text
+					.setPlaceholder(rule.kind === "folder" ? "Choose a folder" : rule.kind === "tag" ? "Choose a tag" : "Choose a property")
+					.setValue(rule.pattern)
+					.onChange(async (value) => {
+						rule.pattern = value.trim();
+						await this.saveRules();
+					});
+				const candidates = rule.kind === "folder"
+					? catalog.folders
+					: rule.kind === "tag" ? catalog.tags : catalog.properties;
+				const suggestion = new ValueSuggest(this.app, text.inputEl, candidates, (value) => {
+					rule.pattern = value;
+					void this.saveRules();
+				});
+				this.suggestions.push(suggestion);
+			});
+			if (rule.kind === "property") {
+				const valueSetting = new Setting(card)
+					.setName("Property value")
+					.setDesc("The rule matches when the property has this exact value.");
+				valueSetting.settingEl.addClass("view-mode-lock-rule-condition");
+				valueSetting.addText((text) => {
+					text
+						.setPlaceholder("Choose or enter a value")
+						.setValue(rule.value)
+						.onChange(async (value) => {
+							rule.value = value.trim();
+							await this.saveRules();
+						});
+					const suggestion = new ValueSuggest(
+						this.app,
+						text.inputEl,
+						() => catalog.propertyValues.get(rule.pattern) ?? [],
+						(value) => {
+							rule.value = value;
+							void this.saveRules();
+						}
+					);
+					this.suggestions.push(suggestion);
+				});
+			}
 		}
 
-		new Setting(containerEl).addButton((button) =>
+		const addRuleSetting = new Setting(containerEl)
+			.setName("New rule")
+			.setDesc("Add another folder, tag, or property rule.")
+			.addButton((button) =>
 			button.setButtonText("Add rule").setCta().onClick(async () => {
 				this.plugin.settings.rules.push({
 					id: crypto.randomUUID(),
 					enabled: true,
 					kind: "folder",
 					pattern: "",
-					value: ""
+					value: "",
+					mode: "reading"
 				});
 				await this.saveRules();
 				this.display();
 			})
-		);
+			);
+		addRuleSetting.settingEl.addClass("view-mode-lock-add-rule");
+	}
+
+	private collectSuggestionCatalog(): SuggestionCatalog {
+		const folders = this.app.vault.getAllFolders()
+			.map((folder) => folder.path)
+			.filter(Boolean)
+			.sort((a, b) => a.localeCompare(b));
+		const tags = new Set<string>();
+		const properties = new Set<string>();
+		const propertyValues = new Map<string, Set<string>>();
+
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const cache = this.app.metadataCache.getFileCache(file);
+			for (const tag of cache?.tags ?? []) tags.add(tag.tag.replace(/^#/, ""));
+			const frontmatter = cache?.frontmatter;
+			if (!frontmatter) continue;
+
+			for (const [key, rawValue] of Object.entries(frontmatter)) {
+				if (key === "position") continue;
+				properties.add(key);
+				const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+				for (const value of values) {
+					if (value === null || value === undefined || typeof value === "object") continue;
+					const text = String(value).trim();
+					if (!text) continue;
+					if (!propertyValues.has(key)) propertyValues.set(key, new Set());
+					propertyValues.get(key)?.add(text);
+					if (key === "tags") tags.add(text.replace(/^#/, ""));
+				}
+			}
+		}
+
+		return {
+			folders,
+			tags: [...tags].sort((a, b) => a.localeCompare(b)),
+			properties: [...properties].sort((a, b) => a.localeCompare(b)),
+			propertyValues: new Map(
+				[...propertyValues].map(([key, values]) => [key, [...values].sort((a, b) => a.localeCompare(b))])
+			)
+		};
 	}
 
 	private async saveRules(): Promise<void> {

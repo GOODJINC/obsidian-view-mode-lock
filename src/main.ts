@@ -1,7 +1,7 @@
 import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
-import { DEFAULT_SETTINGS, LockRule, ViewModeLockSettings, ViewModeLockSettingTab } from "./settings";
+import { DEFAULT_SETTINGS, LockRule, ViewModeLockMode, ViewModeLockSettings, ViewModeLockSettingTab } from "./settings";
 
-type LockDecision = "reading" | "off" | "none";
+type LockDecision = ViewModeLockMode | "off" | "none";
 
 export default class ViewModeLockPlugin extends Plugin {
 	settings: ViewModeLockSettings = DEFAULT_SETTINGS;
@@ -43,7 +43,10 @@ export default class ViewModeLockPlugin extends Plugin {
 			...DEFAULT_SETTINGS,
 			...stored,
 			overrideProperty: stored?.overrideProperty?.trim() || DEFAULT_SETTINGS.overrideProperty,
-			rules: Array.isArray(stored?.rules) ? stored.rules.filter(this.isValidRule) : []
+			rules: Array.isArray(stored?.rules) ? stored.rules.filter(this.isValidRule).map((rule) => ({
+				...rule,
+				mode: rule.mode ?? "reading"
+			})) : []
 		};
 	}
 
@@ -70,10 +73,28 @@ export default class ViewModeLockPlugin extends Plugin {
 		if (!(view instanceof MarkdownView) || !view.file) return;
 
 		const decision = this.getDecision(view.file);
-		if (decision !== "reading" || view.getMode() === "preview") return;
+		if (decision === "off" || decision === "none" || this.isAlreadyInMode(view, decision)) return;
 
 		const state = view.getState();
-		await view.setState({ ...state, mode: "preview" }, { history: false });
+		await view.setState({ ...state, ...this.toViewState(decision) }, { history: false });
+	}
+
+	private isAlreadyInMode(view: MarkdownView, decision: ViewModeLockMode): boolean {
+		if (decision === "reading") return view.getMode() === "preview";
+		if (view.getMode() !== "source") return false;
+		const state = view.getState();
+		return decision === "source" ? state.source === true : state.source !== true;
+	}
+
+	private toViewState(mode: ViewModeLockMode): Record<string, unknown> {
+		switch (mode) {
+			case "reading":
+				return { mode: "preview" };
+			case "live-preview":
+				return { mode: "source", source: false };
+			case "source":
+				return { mode: "source", source: true };
+		}
 	}
 
 	private getDecision(file: TFile): LockDecision {
@@ -83,10 +104,13 @@ export default class ViewModeLockPlugin extends Plugin {
 		if (typeof override === "string") {
 			const normalized = override.trim().toLowerCase();
 			if (normalized === "reading") return "reading";
+			if (normalized === "live-preview") return "live-preview";
+			if (normalized === "source") return "source";
 			if (normalized === "off") return "off";
 		}
 
-		if (this.settings.rules.some((rule) => this.ruleMatches(rule, file, frontmatter))) return "reading";
+		const matchingRule = this.settings.rules.find((rule) => this.ruleMatches(rule, file, frontmatter));
+		if (matchingRule) return matchingRule.mode;
 		return this.settings.globalLockEnabled ? "reading" : "none";
 	}
 
@@ -97,7 +121,8 @@ export default class ViewModeLockPlugin extends Plugin {
 			&& typeof candidate.enabled === "boolean"
 			&& (candidate.kind === "folder" || candidate.kind === "tag" || candidate.kind === "property")
 			&& typeof candidate.pattern === "string"
-			&& typeof candidate.value === "string";
+			&& typeof candidate.value === "string"
+			&& (candidate.mode === undefined || candidate.mode === "reading" || candidate.mode === "live-preview" || candidate.mode === "source");
 	}
 
 	private ruleMatches(rule: LockRule, file: TFile, frontmatter: Record<string, unknown> | undefined): boolean {
