@@ -1,7 +1,7 @@
 {
   "id": "view-mode-lock",
   "name": "View Mode Lock",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "minAppVersion": "1.7.0",
   "description": "Lock Markdown notes to Reading, Live Preview, or Source mode with flexible rules.",
   "author": "View Mode Lock contributors",
