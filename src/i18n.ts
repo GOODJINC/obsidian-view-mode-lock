@@ -1,7 +1,6 @@
 import { getLanguage } from "obsidian";
 
 export interface Translations {
-	settingsIntro: string;
 	lockAllName: string;
 	lockAllDesc: string;
 	overrideName: string;
@@ -17,7 +16,6 @@ export interface Translations {
 	reading: string;
 	livePreview: string;
 	source: string;
-	deleteRule: string;
 	folderDesc: string;
 	tagDesc: string;
 	propertyName: string;
@@ -28,7 +26,6 @@ export interface Translations {
 	propertyValue: string;
 	propertyValueDesc: string;
 	chooseOrEnterValue: string;
-	newRule: string;
 	newRuleDesc: string;
 	addRule: string;
 	commandToggleCurrent: string;
@@ -40,7 +37,6 @@ export interface Translations {
 }
 
 const EN: Translations = {
-	settingsIntro: "A note-level override always takes precedence over the global setting.",
 	lockAllName: "Lock all Markdown notes",
 	lockAllDesc: "Open Markdown notes in Reading view and return them to Reading view when the mode changes.",
 	overrideName: "Note-level override property",
@@ -56,7 +52,6 @@ const EN: Translations = {
 	reading: "Reading",
 	livePreview: "Live Preview",
 	source: "Source",
-	deleteRule: "Delete rule",
 	folderDesc: "Select an existing folder. Notes in subfolders are included.",
 	tagDesc: "Select an existing tag or enter one with or without #.",
 	propertyName: "Property name",
@@ -67,7 +62,6 @@ const EN: Translations = {
 	propertyValue: "Property value",
 	propertyValueDesc: "The rule matches when the property has this exact value.",
 	chooseOrEnterValue: "Choose or enter a value",
-	newRule: "New rule",
 	newRuleDesc: "Add another folder, tag, or property rule.",
 	addRule: "Add rule",
 	commandToggleCurrent: "Toggle lock for current note",
@@ -79,7 +73,6 @@ const EN: Translations = {
 };
 
 const KO: Translations = {
-	settingsIntro: "노트별 설정은 항상 전체 설정보다 우선합니다.",
 	lockAllName: "모든 마크다운 노트 잠금",
 	lockAllDesc: "모든 마크다운 노트를 읽기 모드로 열고 보기 모드가 변경되면 다시 읽기 모드로 전환합니다.",
 	overrideName: "노트별 재정의 속성",
@@ -95,7 +88,6 @@ const KO: Translations = {
 	reading: "읽기 모드",
 	livePreview: "라이브 프리뷰",
 	source: "소스 모드",
-	deleteRule: "규칙 삭제",
 	folderDesc: "기존 폴더를 선택합니다. 하위 폴더의 노트도 포함됩니다.",
 	tagDesc: "기존 태그를 선택하거나 # 포함 여부와 관계없이 직접 입력합니다.",
 	propertyName: "속성 이름",
@@ -106,7 +98,6 @@ const KO: Translations = {
 	propertyValue: "속성값",
 	propertyValueDesc: "속성값이 정확히 일치할 때 규칙을 적용합니다.",
 	chooseOrEnterValue: "값을 선택하거나 입력",
-	newRule: "새 규칙",
 	newRuleDesc: "폴더, 태그 또는 속성 규칙을 추가합니다.",
 	addRule: "규칙 추가",
 	commandToggleCurrent: "현재 노트 잠금 전환",

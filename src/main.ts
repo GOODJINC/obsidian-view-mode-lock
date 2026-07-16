@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { getAllTags, MarkdownView, Notice, Plugin, TFile, type CachedMetadata } from "obsidian";
 import { getTranslations } from "./i18n";
 import { DEFAULT_SETTINGS, LockRule, ViewModeLockMode, ViewModeLockSettings, ViewModeLockSettingTab } from "./settings";
 
@@ -7,6 +7,8 @@ type LockDecision = ViewModeLockMode | "off" | "none";
 export default class ViewModeLockPlugin extends Plugin {
 	settings: ViewModeLockSettings = DEFAULT_SETTINGS;
 	private enforceQueued = false;
+	private readonly metadataSuggestions = new Map<string, CachedMetadata>();
+	private suggestionIndexReady = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -32,8 +34,20 @@ export default class ViewModeLockPlugin extends Plugin {
 
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.queueEnforcement()));
 		this.registerEvent(this.app.workspace.on("layout-change", () => this.queueEnforcement()));
-		this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+		this.registerEvent(this.app.metadataCache.on("changed", (file, _data, cache) => {
+			this.metadataSuggestions.set(file.path, cache);
 			if (file === this.getActiveMarkdownFile()) this.queueEnforcement();
+		}));
+		this.registerEvent(this.app.metadataCache.on("deleted", (file) => {
+			this.metadataSuggestions.delete(file.path);
+		}));
+		this.registerEvent(this.app.metadataCache.on("resolved", () => {
+			if (this.suggestionIndexReady) this.rebuildSuggestionIndex();
+		}));
+		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+			const cached = this.metadataSuggestions.get(oldPath);
+			this.metadataSuggestions.delete(oldPath);
+			if (cached && file instanceof TFile) this.metadataSuggestions.set(file.path, cached);
 		}));
 
 		this.app.workspace.onLayoutReady(() => this.queueEnforcement());
@@ -56,9 +70,9 @@ export default class ViewModeLockPlugin extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	async enforceActiveLeaf(): Promise<void> {
-		const leaf = this.app.workspace.activeLeaf;
-		if (leaf) await this.enforceLeaf(leaf);
+	async enforceActiveView(): Promise<void> {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (view) await this.enforceView(view);
 	}
 
 	private queueEnforcement(): void {
@@ -66,13 +80,12 @@ export default class ViewModeLockPlugin extends Plugin {
 		this.enforceQueued = true;
 		window.setTimeout(() => {
 			this.enforceQueued = false;
-			void this.enforceActiveLeaf();
+			void this.enforceActiveView();
 		}, 0);
 	}
 
-	private async enforceLeaf(leaf: WorkspaceLeaf): Promise<void> {
-		const view = leaf.view;
-		if (!(view instanceof MarkdownView) || !view.file) return;
+	private async enforceView(view: MarkdownView): Promise<void> {
+		if (!view.file) return;
 
 		const decision = this.getDecision(view.file);
 		if (decision === "off" || decision === "none" || this.isAlreadyInMode(view, decision)) return;
@@ -100,7 +113,7 @@ export default class ViewModeLockPlugin extends Plugin {
 	}
 
 	private getDecision(file: TFile): LockDecision {
-		const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const frontmatter = this.toRecord(this.app.metadataCache.getFileCache(file)?.frontmatter);
 		const override = frontmatter?.[this.settings.overrideProperty];
 
 		if (typeof override === "string") {
@@ -116,7 +129,7 @@ export default class ViewModeLockPlugin extends Plugin {
 		return this.settings.globalLockEnabled ? "reading" : "none";
 	}
 
-	private isValidRule(rule: unknown): rule is LockRule {
+	private isValidRule(this: void, rule: unknown): rule is LockRule {
 		if (!rule || typeof rule !== "object") return false;
 		const candidate = rule as Partial<LockRule>;
 		return typeof candidate.id === "string"
@@ -138,11 +151,8 @@ export default class ViewModeLockPlugin extends Plugin {
 
 		if (rule.kind === "tag") {
 			const expected = `#${pattern.replace(/^#+/, "").toLowerCase()}`;
-			const tags = this.app.metadataCache.getFileCache(file)?.tags ?? [];
-			const inlineMatch = tags.some((tag) => tag.tag.toLowerCase() === expected);
-			const frontmatterTags = frontmatter?.tags;
-			const values = Array.isArray(frontmatterTags) ? frontmatterTags : [frontmatterTags];
-			return inlineMatch || values.some((value) => `#${String(value).replace(/^#+/, "").toLowerCase()}` === expected);
+			const cache = this.app.metadataCache.getFileCache(file);
+			return (cache ? getAllTags(cache) : null)?.some((tag) => tag.toLowerCase() === expected) ?? false;
 		}
 
 		const actual = frontmatter?.[pattern];
@@ -157,15 +167,90 @@ export default class ViewModeLockPlugin extends Plugin {
 		return view?.file ?? null;
 	}
 
+	private toRecord(this: void, value: unknown): Record<string, unknown> | undefined {
+		return value !== null && typeof value === "object"
+			? value as Record<string, unknown>
+			: undefined;
+	}
+
+	getSuggestionCatalog(): {
+		folders: string[];
+		tags: string[];
+		properties: string[];
+		propertyValues: Map<string, string[]>;
+	} {
+		this.ensureSuggestionIndex();
+		const activeFile = this.getActiveMarkdownFile();
+		if (activeFile) {
+			const activeCache = this.app.metadataCache.getFileCache(activeFile);
+			if (activeCache) this.metadataSuggestions.set(activeFile.path, activeCache);
+		}
+
+		const tags = new Set<string>();
+		const properties = new Set<string>();
+		const propertyValues = new Map<string, Set<string>>();
+		for (const rule of this.settings.rules) {
+			if (rule.kind === "tag" && rule.pattern) tags.add(rule.pattern.replace(/^#/, ""));
+			if (rule.kind === "property" && rule.pattern) {
+				properties.add(rule.pattern);
+				if (rule.value) {
+					const values = propertyValues.get(rule.pattern) ?? new Set<string>();
+					values.add(rule.value);
+					propertyValues.set(rule.pattern, values);
+				}
+			}
+		}
+
+		for (const cache of this.metadataSuggestions.values()) {
+			for (const tag of getAllTags(cache) ?? []) tags.add(tag.replace(/^#/, ""));
+			for (const [key, rawValue] of Object.entries(cache.frontmatter ?? {})) {
+				if (key === "position") continue;
+				properties.add(key);
+				for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
+					if (value === null || value === undefined || typeof value === "object") continue;
+					const text = String(value).trim();
+					if (!text) continue;
+					const values = propertyValues.get(key) ?? new Set<string>();
+					values.add(text);
+					propertyValues.set(key, values);
+				}
+			}
+		}
+
+		return {
+			folders: this.app.vault.getAllFolders().map((folder) => folder.path).filter(Boolean).sort(),
+			tags: [...tags].sort(),
+			properties: [...properties].sort(),
+			propertyValues: new Map([...propertyValues].map(([key, values]) => [key, [...values].sort()]))
+		};
+	}
+
+	private ensureSuggestionIndex(): void {
+		if (this.suggestionIndexReady) return;
+		this.suggestionIndexReady = true;
+		this.rebuildSuggestionIndex();
+	}
+
+	private rebuildSuggestionIndex(): void {
+		// This runs only when suggestions are first requested (and once more if
+		// Obsidian finishes resolving metadata afterward). Note contents are not read.
+		this.metadataSuggestions.clear();
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const cache = this.app.metadataCache.getFileCache(file);
+			if (cache) this.metadataSuggestions.set(file.path, cache);
+		}
+	}
+
 	private async toggleCurrentNoteLock(file: TFile): Promise<void> {
 		const translations = getTranslations();
 		const next: Exclude<LockDecision, "none"> = this.getDecision(file) === "reading" ? "off" : "reading";
 		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
-			frontmatter[this.settings.overrideProperty] = next;
+			const properties = this.toRecord(frontmatter);
+			if (properties) properties[this.settings.overrideProperty] = next;
 		});
 
 		new Notice(next === "reading" ? translations.noteLockEnabled : translations.noteLockDisabled);
-		await this.enforceActiveLeaf();
+		await this.enforceActiveView();
 	}
 
 	private async toggleGlobalLock(): Promise<void> {
@@ -173,6 +258,6 @@ export default class ViewModeLockPlugin extends Plugin {
 		this.settings.globalLockEnabled = !this.settings.globalLockEnabled;
 		await this.saveSettings();
 		new Notice(this.settings.globalLockEnabled ? translations.globalLockEnabled : translations.globalLockDisabled);
-		await this.enforceActiveLeaf();
+		await this.enforceActiveView();
 	}
 }

@@ -74,4 +74,9 @@ Then reload Obsidian and enable **View Mode Lock** under Community plugins.
 ```bash
 npm install
 npm run build
+npm run lint
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 GOODJINC

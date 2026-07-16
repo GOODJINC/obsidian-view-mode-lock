@@ -1,201 +1,81 @@
+.view-mode-lock-override-property input[type="text"] {
+	width: min(260px, 100%);
+}
+
 .view-mode-lock-rule-card {
-	margin: 8px 0;
-	padding: 0 12px;
-	border: 0;
-	border-radius: var(--radius-m);
-	background: var(--background-secondary);
-}
-
-.view-mode-lock-rule-card > .setting-item {
-	margin: 0;
-	padding: 8px 0;
-	border: 0;
-	background: transparent;
-	box-shadow: none;
-	min-height: unset;
-}
-
-.view-mode-lock-rule-card > .view-mode-lock-rule-header {
-	padding-top: 10px;
-	padding-bottom: 5px;
-}
-
-.view-mode-lock-rule-card > .view-mode-lock-rule-condition {
-	padding-top: 5px;
-	padding-bottom: 10px;
-}
-
-.view-mode-lock-rule-card .setting-item-control {
 	flex-wrap: wrap;
-}
-
-.view-mode-lock-rule-card .setting-item-description {
-	margin-top: 1px;
-}
-
-.view-mode-lock-rule-card input[type="text"] {
-	width: min(320px, 100%);
-}
-
-@media (min-width: 601px) {
-	.view-mode-lock-rule-card > .view-mode-lock-rule-condition {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 320px;
-		column-gap: 16px;
-		align-items: center;
-	}
-
-	.view-mode-lock-rule-condition > .setting-item-info,
-	.view-mode-lock-rule-condition > .setting-item-control,
-	.view-mode-lock-rule-condition input[type="text"] {
-		width: 100%;
-		min-width: 0;
-	}
-
-	body.is-mobile .view-mode-lock-override-property > .setting-item-control,
-	body.is-tablet .view-mode-lock-override-property > .setting-item-control {
-		flex: 0 0 240px;
-		width: 240px;
-	}
-
-	body.is-mobile .view-mode-lock-override-property input[type="text"],
-	body.is-tablet .view-mode-lock-override-property input[type="text"] {
-		width: 240px !important;
-		min-width: 240px;
-	}
-}
-
-.view-mode-lock-add-rule {
-	margin-top: 10px;
+	margin-block: 6px;
 	padding: 10px 12px;
 	border: 0;
 	border-radius: var(--radius-m);
 	background: var(--background-secondary);
 }
 
-/* Obsidian tablets can have a desktop-sized viewport, so mobile surfaces must
-   be detected by platform class rather than viewport width alone. */
+.view-mode-lock-rule-card > .setting-item-info {
+	min-width: 120px;
+}
+
+.view-mode-lock-rule-card > .setting-item-control {
+	flex-wrap: wrap;
+}
+
+.view-mode-lock-rule-fields {
+	flex: 1 0 100%;
+	width: 100%;
+	margin-top: 4px;
+}
+
+.view-mode-lock-rule-fields > .setting-item {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+	gap: 16px;
+	align-items: center;
+	padding: 7px 0;
+	border: 0;
+}
+
+.view-mode-lock-rule-fields .setting-item-info,
+.view-mode-lock-rule-fields .setting-item-control,
+.view-mode-lock-rule-fields input[type="text"] {
+	width: 100%;
+	min-width: 0;
+}
+
 body.is-mobile .view-mode-lock-rule-card,
 body.is-tablet .view-mode-lock-rule-card {
 	padding: 14px 16px;
-	border: 0;
 	border-radius: 22px;
-	background: var(--background-primary) !important;
+	background: var(--background-primary);
 	box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 }
 
-body.is-mobile .view-mode-lock-rule-header select,
-body.is-tablet .view-mode-lock-rule-header select {
-	height: 38px;
-	padding: 0 30px 0 12px;
-	border: 1px solid var(--background-modifier-border) !important;
-	border-radius: 10px !important;
-	background-color: var(--background-modifier-form-field) !important;
-	box-shadow: none !important;
+body.is-mobile .view-mode-lock-rule-card > .setting-item-control,
+body.is-tablet .view-mode-lock-rule-card > .setting-item-control {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr) auto;
+	gap: 8px;
+	width: 100%;
 }
 
-body.is-mobile .view-mode-lock-rule-condition input[type="text"],
-body.is-tablet .view-mode-lock-rule-condition input[type="text"] {
-	height: 40px;
-	padding: 0 13px;
-	border: 1px solid var(--background-modifier-border) !important;
-	border-radius: 10px !important;
-	background-color: var(--background-modifier-form-field) !important;
-	box-shadow: none !important;
+body.is-mobile .view-mode-lock-rule-fields > .setting-item,
+body.is-tablet .view-mode-lock-rule-fields > .setting-item {
+	display: block;
+	padding: 10px 0 0;
 }
 
-body.is-mobile .view-mode-lock-add-rule,
-body.is-tablet .view-mode-lock-add-rule {
-	padding: 12px 16px;
-	border: 0;
-	border-radius: 22px;
-	background: var(--background-primary) !important;
-	box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+body.is-mobile .view-mode-lock-rule-fields .setting-item-info,
+body.is-tablet .view-mode-lock-rule-fields .setting-item-info {
+	margin-bottom: 8px;
+}
+
+body.is-mobile .view-mode-lock-rule-fields input[type="text"],
+body.is-tablet .view-mode-lock-rule-fields input[type="text"] {
+	width: 100%;
 }
 
 @media (max-width: 600px) {
-	.view-mode-lock-rule-card {
-		margin: 10px 0;
-		padding: 14px 16px;
-		border: 0;
-		border-radius: 22px;
-		background: var(--background-primary) !important;
-		box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
-	}
-
-	.view-mode-lock-rule-card > .setting-item {
-		padding: 0;
-		border: 0 !important;
-		border-radius: 0 !important;
-		background: transparent !important;
-		box-shadow: none !important;
-	}
-
-	.view-mode-lock-rule-card > .view-mode-lock-rule-header {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 8px;
-		padding-bottom: 10px;
-	}
-
-	.view-mode-lock-rule-header > .setting-item-info {
+	.view-mode-lock-rule-card > .setting-item-info,
+	.view-mode-lock-rule-card > .setting-item-control {
 		width: 100%;
-	}
-
-	.view-mode-lock-rule-header > .setting-item-control {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr) auto;
-		gap: 8px;
-		align-items: center;
-		width: 100%;
-	}
-
-	.view-mode-lock-rule-header > .setting-item-control select {
-		width: 100%;
-		min-width: 0;
-		height: 38px;
-		padding: 0 30px 0 12px;
-		border: 1px solid var(--background-modifier-border) !important;
-		border-radius: 10px !important;
-		background-color: var(--background-modifier-form-field) !important;
-		box-shadow: none !important;
-	}
-
-	.view-mode-lock-rule-card > .view-mode-lock-rule-condition {
-		display: block;
-		padding-top: 10px;
-		border-top: 0 !important;
-	}
-
-	.view-mode-lock-rule-card > .view-mode-lock-rule-header + .view-mode-lock-rule-condition {
-		border-top: 1px solid var(--background-modifier-border-hover) !important;
-	}
-
-	.view-mode-lock-rule-condition > .setting-item-info {
-		width: 100%;
-		margin-bottom: 8px;
-	}
-
-	.view-mode-lock-rule-condition > .setting-item-control {
-		width: 100%;
-	}
-
-	.view-mode-lock-rule-condition input[type="text"] {
-		width: 100%;
-		height: 40px;
-		padding: 0 13px;
-		border: 1px solid var(--background-modifier-border) !important;
-		border-radius: 10px !important;
-		background-color: var(--background-modifier-form-field) !important;
-		box-shadow: none !important;
-	}
-
-	.view-mode-lock-add-rule {
-		margin-top: 12px;
-		padding: 12px 16px;
-		border: 0;
-		border-radius: 22px;
-		background: var(--background-primary) !important;
-		box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 	}
 }

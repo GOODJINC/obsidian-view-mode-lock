@@ -40,6 +40,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm run lint
 
       - name: Attest build provenance
         uses: actions/attest@v4

@@ -74,4 +74,9 @@ Obsidian을 다시 불러온 후 커뮤니티 플러그인에서 **View Mode Loc
 ```bash
 npm install
 npm run build
+npm run lint
 ```
+
+## 라이선스
+
+[MIT](LICENSE) © 2026 GOODJINC
