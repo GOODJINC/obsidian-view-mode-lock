@@ -1,7 +1,7 @@
 {
   "id": "view-mode-lock",
   "name": "View Mode Lock",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minAppVersion": "1.7.0",
   "description": "Lock Markdown notes to reading view using global and note-level policies.",
   "author": "View Mode Lock contributors",
