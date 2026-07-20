@@ -7,6 +7,7 @@ Lock Obsidian notes to Reading, Live Preview, or Source mode.
 ## Features
 
 - Lock every Markdown note to Reading view.
+- Choose separate locking behavior for desktop, tablet, and phone.
 - Create rules by folder, tag, or property value.
 - Override rules for individual notes.
 - Works on desktop, mobile, and tablet.
@@ -18,10 +19,21 @@ Lock Obsidian notes to Reading, Live Preview, or Source mode.
 Open **Settings → View Mode Lock**.
 
 - Enable **Lock all Markdown notes** to make Reading view the default for every note.
+- Choose whether each device follows the rules, always uses Reading view, or disables locking.
 - Add a rule to select a folder, tag, or property value and its locked view mode.
 - Suggested folders, tags, properties, and property values appear while typing.
 
 Folder rules include subfolders. If multiple rules match, the first matching rule is used.
+
+### Device behavior
+
+Configure desktop, tablet, and phone independently:
+
+| Option | Result |
+| --- | --- |
+| Follow existing rules | Use note overrides, rules, and the global lock |
+| Always use Reading view | Lock every note to Reading view on this device |
+| Disable locking | Allow view mode changes on this device |
 
 ## Language
 
@@ -42,15 +54,16 @@ Supported values:
 | `reading` | Lock to Reading view |
 | `live-preview` | Lock to Live Preview |
 | `source` | Lock to Source mode |
-| `off` | Exempt the note from all rules |
+| `off` | Exempt the note from general rules when the device follows existing rules |
 
 The property name can be changed in the plugin settings.
 
 ### Priority
 
-1. Note-level override
-2. Folder, tag, and property rules
-3. Global Reading lock
+1. Device behavior
+2. Note-level override when following existing rules
+3. Folder, tag, and property rules
+4. Global Reading lock
 
 ## Commands
 

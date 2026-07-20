@@ -1,6 +1,14 @@
-import { getAllTags, MarkdownView, Notice, Plugin, TFile, type CachedMetadata } from "obsidian";
+import { getAllTags, MarkdownView, Notice, Platform, Plugin, TFile, type CachedMetadata } from "obsidian";
 import { getTranslations } from "./i18n";
-import { DEFAULT_SETTINGS, LockRule, ViewModeLockMode, ViewModeLockSettings, ViewModeLockSettingTab } from "./settings";
+import {
+	DEFAULT_SETTINGS,
+	type DeviceKind,
+	type DevicePolicy,
+	type LockRule,
+	type ViewModeLockMode,
+	type ViewModeLockSettings,
+	ViewModeLockSettingTab
+} from "./settings";
 
 type LockDecision = ViewModeLockMode | "off" | "none";
 
@@ -58,6 +66,11 @@ export default class ViewModeLockPlugin extends Plugin {
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			...stored,
+			devicePolicies: {
+				desktop: this.normalizeDevicePolicy(stored?.devicePolicies?.desktop),
+				tablet: this.normalizeDevicePolicy(stored?.devicePolicies?.tablet),
+				phone: this.normalizeDevicePolicy(stored?.devicePolicies?.phone)
+			},
 			overrideProperty: stored?.overrideProperty?.trim() || DEFAULT_SETTINGS.overrideProperty,
 			rules: Array.isArray(stored?.rules) ? stored.rules.filter(this.isValidRule).map((rule) => ({
 				...rule,
@@ -113,6 +126,13 @@ export default class ViewModeLockPlugin extends Plugin {
 	}
 
 	private getDecision(file: TFile): LockDecision {
+		const devicePolicy = this.settings.devicePolicies[this.getCurrentDeviceKind()];
+		if (devicePolicy === "force-reading") return "reading";
+		if (devicePolicy === "disable-lock") return "none";
+		return this.getRulesDecision(file);
+	}
+
+	private getRulesDecision(file: TFile): LockDecision {
 		const frontmatter = this.toRecord(this.app.metadataCache.getFileCache(file)?.frontmatter);
 		const override = frontmatter?.[this.settings.overrideProperty];
 
@@ -165,6 +185,18 @@ export default class ViewModeLockPlugin extends Plugin {
 	private getActiveMarkdownFile(): TFile | null {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		return view?.file ?? null;
+	}
+
+	private normalizeDevicePolicy(this: void, value: unknown): DevicePolicy {
+		return value === "force-reading" || value === "disable-lock" || value === "follow-rules"
+			? value
+			: "follow-rules";
+	}
+
+	getCurrentDeviceKind(): DeviceKind {
+		if (Platform.isTablet) return "tablet";
+		if (Platform.isPhone || Platform.isMobileApp) return "phone";
+		return "desktop";
 	}
 
 	private toRecord(this: void, value: unknown): Record<string, unknown> | undefined {
@@ -243,13 +275,16 @@ export default class ViewModeLockPlugin extends Plugin {
 
 	private async toggleCurrentNoteLock(file: TFile): Promise<void> {
 		const translations = getTranslations();
-		const next: Exclude<LockDecision, "none"> = this.getDecision(file) === "reading" ? "off" : "reading";
+		const next: Exclude<LockDecision, "none"> = this.getRulesDecision(file) === "reading" ? "off" : "reading";
 		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
 			const properties = this.toRecord(frontmatter);
 			if (properties) properties[this.settings.overrideProperty] = next;
 		});
 
-		new Notice(next === "reading" ? translations.noteLockEnabled : translations.noteLockDisabled);
+		const devicePolicy = this.settings.devicePolicies[this.getCurrentDeviceKind()];
+		new Notice(devicePolicy === "follow-rules"
+			? next === "reading" ? translations.noteLockEnabled : translations.noteLockDisabled
+			: translations.noteSettingSavedDeviceOverride);
 		await this.enforceActiveView();
 	}
 
@@ -257,7 +292,10 @@ export default class ViewModeLockPlugin extends Plugin {
 		const translations = getTranslations();
 		this.settings.globalLockEnabled = !this.settings.globalLockEnabled;
 		await this.saveSettings();
-		new Notice(this.settings.globalLockEnabled ? translations.globalLockEnabled : translations.globalLockDisabled);
+		const devicePolicy = this.settings.devicePolicies[this.getCurrentDeviceKind()];
+		new Notice(devicePolicy === "follow-rules"
+			? this.settings.globalLockEnabled ? translations.globalLockEnabled : translations.globalLockDisabled
+			: translations.globalSettingSavedDeviceOverride);
 		await this.enforceActiveView();
 	}
 }

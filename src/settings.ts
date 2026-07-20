@@ -10,6 +10,8 @@ import { getTranslations } from "./i18n";
 import type ViewModeLockPlugin from "./main";
 
 export interface ViewModeLockSettings {
+	/** Platform-specific behavior evaluated before note and general rules. */
+	devicePolicies: Record<DeviceKind, DevicePolicy>;
 	/** Enables the global fallback rule: every Markdown note is locked to reading view. */
 	globalLockEnabled: boolean;
 	/** Frontmatter field reserved for explicit per-note policy overrides. */
@@ -20,6 +22,8 @@ export interface ViewModeLockSettings {
 
 export type LockRuleKind = "folder" | "tag" | "property";
 export type ViewModeLockMode = "reading" | "live-preview" | "source";
+export type DeviceKind = "desktop" | "tablet" | "phone";
+export type DevicePolicy = "follow-rules" | "force-reading" | "disable-lock";
 
 export interface LockRule {
 	id: string;
@@ -41,6 +45,11 @@ export interface SuggestionCatalog {
 }
 
 export const DEFAULT_SETTINGS: ViewModeLockSettings = {
+	devicePolicies: {
+		desktop: "follow-rules",
+		tablet: "follow-rules",
+		phone: "follow-rules"
+	},
 	globalLockEnabled: false,
 	overrideProperty: "view-mode-lock",
 	rules: []
@@ -99,15 +108,36 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 		return [
 			{
+				name: translations.deviceBehaviorHeading,
+				desc: translations.deviceBehaviorDesc,
+				render: (setting) => {
+					setting.setHeading();
+				}
+			},
+			...(["desktop", "tablet", "phone"] as const).map((device): SettingDefinition => ({
+				name: translations[device],
+				desc: translations[`${device}Desc`],
+				render: (setting) => this.addDevicePolicyControl(setting, device)
+			})),
+			{
+				name: translations.basicRulesHeading,
+				desc: translations.basicRulesDesc,
+				render: (setting) => {
+					setting.setHeading();
+				}
+			},
+			{
 				name: translations.lockAllName,
 				desc: translations.lockAllDesc,
-				render: (setting) => setting.addToggle((toggle) =>
-					toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
-						this.plugin.settings.globalLockEnabled = value;
-						await this.plugin.saveSettings();
-						await this.plugin.enforceActiveView();
-					})
-				)
+				render: (setting) => {
+					setting.addToggle((toggle) =>
+						toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
+							this.plugin.settings.globalLockEnabled = value;
+							await this.plugin.saveSettings();
+							await this.plugin.enforceActiveView();
+						})
+					);
+				}
 			},
 			{
 				name: translations.overrideName,
@@ -130,7 +160,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			{
 				name: translations.rulesHeading,
 				desc: translations.rulesDesc,
-				render: (setting) => setting.setHeading()
+				render: (setting) => {
+					setting.setHeading();
+				}
 			},
 			{
 				type: "list",
@@ -250,6 +282,22 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		this.containerEl.empty();
 
 		new Setting(this.containerEl)
+			.setName(translations.deviceBehaviorHeading)
+			.setDesc(translations.deviceBehaviorDesc)
+			.setHeading();
+		for (const device of ["desktop", "tablet", "phone"] as const) {
+			const setting = new Setting(this.containerEl)
+				.setName(translations[device])
+				.setDesc(translations[`${device}Desc`]);
+			this.addDevicePolicyControl(setting, device);
+		}
+
+		new Setting(this.containerEl)
+			.setName(translations.basicRulesHeading)
+			.setDesc(translations.basicRulesDesc)
+			.setHeading();
+
+		new Setting(this.containerEl)
 			.setName(translations.lockAllName)
 			.setDesc(translations.lockAllDesc)
 			.addToggle((toggle) =>
@@ -303,6 +351,22 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 	private refreshSettings(): void {
 		this.renderLegacySettings();
+	}
+
+	private addDevicePolicyControl(setting: Setting, device: DeviceKind): void {
+		const translations = getTranslations();
+		setting.addDropdown((dropdown) =>
+			dropdown
+				.addOption("follow-rules", translations.followRules)
+				.addOption("force-reading", translations.forceReading)
+				.addOption("disable-lock", translations.disableLock)
+				.setValue(this.plugin.settings.devicePolicies[device])
+				.onChange(async (value) => {
+					this.plugin.settings.devicePolicies[device] = value as DevicePolicy;
+					await this.plugin.saveSettings();
+					await this.plugin.enforceActiveView();
+				})
+		);
 	}
 
 	private async addRule(): Promise<void> {
