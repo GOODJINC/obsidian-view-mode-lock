@@ -153,6 +153,60 @@ const KO: Translations = {
 	globalSettingSavedDeviceOverride: "전체 잠금 설정을 저장했습니다. 현재 기기의 동작 설정이 우선합니다."
 };
 
+const ZH_CN: Translations = {
+	deviceBehaviorHeading: "设备行为",
+	deviceBehaviorDesc: "选择视图模式锁定在不同设备上的行为。设备行为的优先级高于所有锁定规则。",
+	desktop: "桌面端",
+	desktopDesc: "适用于 Windows、macOS 和 Linux 桌面应用。",
+	tablet: "平板电脑",
+	tabletDesc: "适用于平板电脑上的 Obsidian 移动应用。",
+	phone: "手机",
+	phoneDesc: "适用于手机上的 Obsidian 移动应用。",
+	followRules: "遵循现有规则",
+	forceReading: "始终使用阅读视图",
+	disableLock: "禁用锁定",
+	basicRulesHeading: "默认规则",
+	basicRulesDesc: "配置全局默认行为，以及用于单篇笔记覆盖设置的属性。",
+	lockAllName: "锁定所有 Markdown 笔记",
+	lockAllDesc: "以阅读视图打开所有 Markdown 笔记；视图模式发生变化时，自动切回阅读视图。",
+	overrideName: "单篇笔记覆盖属性",
+	overrideDesc: "默认属性名：view-mode-lock。使用 reading、live-preview 或 source 锁定笔记的视图模式；使用 off 可让笔记不受任何常规规则影响。",
+	rulesHeading: "锁定规则",
+	rulesDesc: "匹配规则的笔记将锁定为所选视图模式。单篇笔记的覆盖设置始终具有更高优先级。",
+	rule: (number) => `规则 ${number}`,
+	enabled: "已启用",
+	disabled: "已禁用",
+	folder: "文件夹",
+	tag: "标签",
+	property: "属性",
+	reading: "阅读视图",
+	livePreview: "实时预览",
+	source: "源码模式",
+	folderDesc: "选择现有文件夹，同时包含其子文件夹中的笔记。",
+	tagDesc: "选择现有标签，或直接输入标签（可带或不带 #）。",
+	propertyName: "属性名称",
+	propertyNameDesc: "选择现有的笔记属性。",
+	chooseFolder: "选择文件夹",
+	chooseTag: "选择标签",
+	chooseProperty: "选择属性",
+	propertyValue: "属性值",
+	propertyValueDesc: "仅当属性值完全一致时才匹配此规则。",
+	chooseOrEnterValue: "选择或输入值",
+	newRuleDesc: "添加文件夹、标签或属性规则。",
+	addRule: "添加规则",
+	commandToggleCurrent: "切换当前笔记的视图锁定",
+	commandToggleGlobal: "切换全局阅读视图锁定",
+	noteLockEnabled: "已为当前笔记启用阅读视图锁定。",
+	noteLockDisabled: "已为当前笔记禁用阅读视图锁定。",
+	noteSettingSavedDeviceOverride: "笔记设置已保存，但当前设备的行为设置具有更高优先级。",
+	globalLockEnabled: "已启用全局阅读视图锁定。",
+	globalLockDisabled: "已禁用全局阅读视图锁定。",
+	globalSettingSavedDeviceOverride: "全局设置已保存，但当前设备的行为设置具有更高优先级。"
+};
+
 export function getTranslations(): Translations {
-	return getLanguage().toLowerCase().startsWith("ko") ? KO : EN;
+	const language = getLanguage().toLowerCase();
+	if (language.startsWith("zh")) return ZH_CN;
+	if (language.startsWith("ko")) return KO;
+	return EN;
 }
