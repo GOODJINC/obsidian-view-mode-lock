@@ -37,13 +37,6 @@ export interface LockRule {
 	mode: ViewModeLockMode;
 }
 
-export interface SuggestionCatalog {
-	folders: string[];
-	tags: string[];
-	properties: string[];
-	propertyValues: Map<string, string[]>;
-}
-
 export const DEFAULT_SETTINGS: ViewModeLockSettings = {
 	devicePolicies: {
 		desktop: "follow-rules",
@@ -59,7 +52,7 @@ class ValueSuggest extends AbstractInputSuggest<string> {
 	constructor(
 		app: App,
 		inputEl: HTMLInputElement,
-		private readonly candidates: string[] | (() => string[]),
+		private readonly candidates: () => string[],
 		private readonly onChoose: (value: string) => void
 	) {
 		super(app, inputEl);
@@ -68,7 +61,7 @@ class ValueSuggest extends AbstractInputSuggest<string> {
 
 	getSuggestions(query: string): string[] {
 		const normalized = query.trim().toLowerCase();
-		const candidates = typeof this.candidates === "function" ? this.candidates() : this.candidates;
+		const candidates = this.candidates();
 		return normalized
 			? candidates.filter((candidate) => candidate.toLowerCase().includes(normalized))
 			: candidates;
@@ -98,12 +91,11 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		const translations = getTranslations();
-		const catalog = this.plugin.getSuggestionCatalog();
 		const ruleItems: SettingDefinition[] = this.plugin.settings.rules.map((rule, index) => ({
 			name: translations.rule(index + 1),
 			desc: rule.enabled ? translations.enabled : translations.disabled,
 			aliases: [translations.folder, translations.tag, translations.property],
-			render: (setting) => this.renderRule(setting, rule, catalog)
+			render: (setting) => this.renderRule(setting, rule)
 		}));
 
 		return [
@@ -129,31 +121,12 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			{
 				name: translations.lockAllName,
 				desc: translations.lockAllDesc,
-				render: (setting) => {
-					setting.addToggle((toggle) =>
-						toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
-							this.plugin.settings.globalLockEnabled = value;
-							await this.plugin.saveSettings();
-						})
-					);
-				}
+				render: (setting) => this.addGlobalControl(setting)
 			},
 			{
 				name: translations.overrideName,
 				desc: translations.overrideDesc,
-				render: (setting) => {
-					setting.settingEl.addClass("view-mode-lock-override-property");
-					setting.addText((text) =>
-						text
-							.setPlaceholder(DEFAULT_SETTINGS.overrideProperty)
-							.setValue(this.plugin.settings.overrideProperty)
-							.onChange(async (value) => {
-								const property = value.trim();
-								this.plugin.settings.overrideProperty = property || DEFAULT_SETTINGS.overrideProperty;
-								await this.plugin.saveSettings();
-							})
-					);
-				}
+				render: (setting) => this.addOverrideControl(setting)
 			},
 			{
 				name: translations.rulesHeading,
@@ -178,8 +151,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 	private renderRule(
 		setting: Setting,
-		rule: LockRule,
-		catalog: SuggestionCatalog
+		rule: LockRule
 	): () => void {
 		const translations = getTranslations();
 		const suggestions: ValueSuggest[] = [];
@@ -188,7 +160,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		setting.addToggle((toggle) =>
 			toggle.setValue(rule.enabled).onChange(async (value) => {
 				rule.enabled = value;
-				await this.saveRules();
+				await this.plugin.saveSettings();
 				this.refreshSettings();
 			})
 		);
@@ -200,7 +172,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				.setValue(rule.kind)
 				.onChange(async (value) => {
 					rule.kind = value as LockRuleKind;
-					await this.saveRules();
+					await this.plugin.saveSettings();
 					this.refreshSettings();
 				})
 		);
@@ -212,7 +184,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				.setValue(rule.mode)
 				.onChange(async (value) => {
 					rule.mode = value as ViewModeLockMode;
-					await this.saveRules();
+					await this.plugin.saveSettings();
 				})
 		);
 
@@ -231,16 +203,14 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 					? translations.chooseFolder
 					: rule.kind === "tag" ? translations.chooseTag : translations.chooseProperty)
 				.setValue(rule.pattern)
-				.onChange(async (value) => {
+				.onChange((value) => {
 					rule.pattern = value.trim();
-					await this.saveRules();
+					this.plugin.scheduleSave();
 				});
-			const candidates = rule.kind === "folder"
-				? catalog.folders
-				: rule.kind === "tag" ? catalog.tags : catalog.properties;
+			const candidates = () => this.plugin.getSuggestions(rule.kind);
 			suggestions.push(new ValueSuggest(this.app, text.inputEl, candidates, (value) => {
 				rule.pattern = value;
-				void this.saveRules();
+				void this.plugin.saveSettings();
 			}));
 		});
 
@@ -252,17 +222,17 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				text
 					.setPlaceholder(translations.chooseOrEnterValue)
 					.setValue(rule.value)
-					.onChange(async (value) => {
+					.onChange((value) => {
 						rule.value = value.trim();
-						await this.saveRules();
+						this.plugin.scheduleSave();
 					});
 				suggestions.push(new ValueSuggest(
 					this.app,
 					text.inputEl,
-					() => catalog.propertyValues.get(rule.pattern) ?? [],
+					() => this.plugin.getSuggestions("property", rule.pattern),
 					(value) => {
 						rule.value = value;
-						void this.saveRules();
+						void this.plugin.saveSettings();
 					}
 				));
 			});
@@ -295,43 +265,25 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			.setDesc(translations.basicRulesDesc)
 			.setHeading();
 
-		new Setting(this.containerEl)
+		this.addGlobalControl(new Setting(this.containerEl)
 			.setName(translations.lockAllName)
-			.setDesc(translations.lockAllDesc)
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
-					this.plugin.settings.globalLockEnabled = value;
-					await this.plugin.saveSettings();
-				})
-			);
+			.setDesc(translations.lockAllDesc));
 
-		const overrideSetting = new Setting(this.containerEl)
+		this.addOverrideControl(new Setting(this.containerEl)
 			.setName(translations.overrideName)
-			.setDesc(translations.overrideDesc)
-			.addText((text) =>
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.overrideProperty)
-					.setValue(this.plugin.settings.overrideProperty)
-					.onChange(async (value) => {
-						const property = value.trim();
-						this.plugin.settings.overrideProperty = property || DEFAULT_SETTINGS.overrideProperty;
-						await this.plugin.saveSettings();
-					})
-			);
-		overrideSetting.settingEl.addClass("view-mode-lock-override-property");
+			.setDesc(translations.overrideDesc));
 
 		new Setting(this.containerEl)
 			.setName(translations.rulesHeading)
 			.setDesc(translations.rulesDesc)
 			.setHeading();
 
-		const catalog = this.plugin.getSuggestionCatalog();
 		for (const [index, rule] of this.plugin.settings.rules.entries()) {
 			const card = this.containerEl.createDiv();
 			const ruleSetting = new Setting(card)
 				.setName(translations.rule(index + 1))
 				.setDesc(rule.enabled ? translations.enabled : translations.disabled);
-			const cleanup = this.renderRule(ruleSetting, rule, catalog);
+			const cleanup = this.renderRule(ruleSetting, rule);
 			ruleSetting.addExtraButton((button) =>
 				button.setIcon("trash-2").onClick(() => void this.deleteRule(index))
 			);
@@ -347,6 +299,32 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 	refreshSettings(): void {
 		this.renderLegacySettings();
+	}
+
+	hide(): void {
+		this.plugin.flushSettings();
+		super.hide();
+	}
+
+	private addGlobalControl(setting: Setting): void {
+		setting.addToggle((toggle) =>
+			toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
+				this.plugin.settings.globalLockEnabled = value;
+				await this.plugin.saveSettings();
+			})
+		);
+	}
+
+	private addOverrideControl(setting: Setting): void {
+		setting.settingEl.addClass("view-mode-lock-override-property");
+		setting.addText((text) =>
+			text.setPlaceholder(DEFAULT_SETTINGS.overrideProperty)
+				.setValue(this.plugin.settings.overrideProperty)
+				.onChange((value) => {
+					this.plugin.settings.overrideProperty = value.trim() || DEFAULT_SETTINGS.overrideProperty;
+					this.plugin.scheduleSave();
+				})
+		);
 	}
 
 	private addDevicePolicyControl(setting: Setting, device: DeviceKind): void {
@@ -373,17 +351,13 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			value: "",
 			mode: "reading"
 		});
-		await this.saveRules();
+		await this.plugin.saveSettings();
 		this.refreshSettings();
 	}
 
 	private async deleteRule(index: number): Promise<void> {
 		this.plugin.settings.rules.splice(index, 1);
-		await this.saveRules();
-		this.refreshSettings();
-	}
-
-	private async saveRules(): Promise<void> {
 		await this.plugin.saveSettings();
+		this.refreshSettings();
 	}
 }

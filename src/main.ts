@@ -1,10 +1,11 @@
-import { getAllTags, MarkdownView, Notice, Platform, Plugin, TFile, type CachedMetadata } from "obsidian";
+import { getAllTags, MarkdownView, Notice, Platform, Plugin, type TFile } from "obsidian";
 import { getTranslations } from "./i18n";
 import {
 	DEFAULT_SETTINGS,
 	type DeviceKind,
 	type DevicePolicy,
 	type LockRule,
+	type LockRuleKind,
 	type ViewModeLockMode,
 	type ViewModeLockSettings,
 	ViewModeLockSettingTab
@@ -21,15 +22,21 @@ export default class ViewModeLockPlugin extends Plugin {
 	private saving = Promise.resolve();
 	private revision = 0;
 	private tab!: ViewModeLockSettingTab;
-	private readonly metadataSuggestions = new Map<string, CachedMetadata>();
-	private suggestionIndexReady = false;
+	private readonly suggestions = new Map<string, { values: Set<string>; sorted?: string[] }>();
+	private saveTimer?: number;
+	private stopped = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.savedSettings = structuredClone(this.settings);
 		this.tab = new ViewModeLockSettingTab(this.app, this);
 		this.addSettingTab(this.tab);
-		this.register(() => window.clearTimeout(this.timer));
+		this.register(() => {
+			this.stopped = true;
+			window.clearTimeout(this.timer);
+			this.flushSettings();
+			this.suggestions.clear();
+		});
 		this.registerEvent(this.app.workspace.on("file-open", (file) => {
 			if (file) this.queueEnforcement(file);
 		}));
@@ -54,21 +61,18 @@ export default class ViewModeLockPlugin extends Plugin {
 
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.queueEnforcement()));
 		this.registerEvent(this.app.workspace.on("layout-change", () => this.queueEnforcement()));
-		this.registerEvent(this.app.metadataCache.on("changed", (file, _data, cache) => {
-			this.metadataSuggestions.set(file.path, cache);
+		this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+			this.suggestions.clear();
 			this.queueEnforcement(file);
 		}));
-		this.registerEvent(this.app.metadataCache.on("deleted", (file) => {
-			this.metadataSuggestions.delete(file.path);
-		}));
-		this.registerEvent(this.app.metadataCache.on("resolved", () => {
-			if (this.suggestionIndexReady) this.rebuildSuggestionIndex();
-		}));
-		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+		const invalidate = () => this.suggestions.clear();
+		this.registerEvent(this.app.metadataCache.on("deleted", invalidate));
+		this.registerEvent(this.app.metadataCache.on("resolved", invalidate));
+		this.registerEvent(this.app.vault.on("create", invalidate));
+		this.registerEvent(this.app.vault.on("delete", invalidate));
+		this.registerEvent(this.app.vault.on("rename", () => {
+			invalidate();
 			this.queueEnforcement();
-			const cached = this.metadataSuggestions.get(oldPath);
-			this.metadataSuggestions.delete(oldPath);
-			if (cached && file instanceof TFile) this.metadataSuggestions.set(file.path, cached);
 		}));
 
 		this.app.workspace.onLayoutReady(() => this.queueEnforcement());
@@ -92,12 +96,26 @@ export default class ViewModeLockPlugin extends Plugin {
 		};
 	}
 
+	scheduleSave(): void {
+		// A pending edit must survive an older write failing before this timer fires.
+		this.revision++;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => this.flushSettings(), 300);
+	}
+
+	flushSettings(): void {
+		if (this.saveTimer !== undefined) void this.saveSettings();
+	}
+
 	async saveSettings(): Promise<boolean> {
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = undefined;
 		const snapshot = structuredClone(this.settings);
 		const revision = ++this.revision;
 		const save = this.saving.then(async () => {
 			await this.saveData(snapshot);
 			this.savedSettings = snapshot;
+			for (const entry of this.suggestions.values()) entry.sorted = undefined;
 		});
 		this.saving = save.catch(() => undefined);
 		try {
@@ -106,7 +124,7 @@ export default class ViewModeLockPlugin extends Plugin {
 			console.error(error);
 			if (revision === this.revision) {
 				this.settings = structuredClone(this.savedSettings);
-				if (this.tab.containerEl.isConnected) this.tab.refreshSettings();
+				if (!this.stopped && this.tab.containerEl.isConnected) this.tab.refreshSettings();
 				new Notice(getTranslations().saveError);
 				this.queueEnforcement();
 			}
@@ -117,6 +135,7 @@ export default class ViewModeLockPlugin extends Plugin {
 	}
 
 	private queueEnforcement(file?: TFile): void {
+		if (this.stopped) return;
 		if (file) this.pendingFiles.add(file);
 		else this.checkAll = true;
 		if (this.timer !== undefined) return;
@@ -172,7 +191,8 @@ export default class ViewModeLockPlugin extends Plugin {
 	}
 
 	private getRulesDecision(file: TFile): LockDecision {
-		const frontmatter = this.toRecord(this.app.metadataCache.getFileCache(file)?.frontmatter);
+		const cache = this.app.metadataCache.getFileCache(file);
+		const frontmatter = this.toRecord(cache?.frontmatter);
 		const override = frontmatter?.[this.settings.overrideProperty];
 
 		if (typeof override === "string") {
@@ -183,7 +203,9 @@ export default class ViewModeLockPlugin extends Plugin {
 			if (normalized === "off") return "off";
 		}
 
-		const matchingRule = this.settings.rules.find((rule) => this.ruleMatches(rule, file, frontmatter));
+		let tags: Set<string> | undefined;
+		const getTags = () => tags ??= new Set((cache ? getAllTags(cache) ?? [] : []).map(tag => tag.toLowerCase()));
+		const matchingRule = this.settings.rules.find((rule) => this.ruleMatches(rule, file, frontmatter, getTags));
 		if (matchingRule) return matchingRule.mode;
 		return this.settings.globalLockEnabled ? "reading" : "none";
 	}
@@ -199,7 +221,7 @@ export default class ViewModeLockPlugin extends Plugin {
 			&& (candidate.mode === undefined || candidate.mode === "reading" || candidate.mode === "live-preview" || candidate.mode === "source");
 	}
 
-	private ruleMatches(rule: LockRule, file: TFile, frontmatter: Record<string, unknown> | undefined): boolean {
+	private ruleMatches(rule: LockRule, file: TFile, frontmatter: Record<string, unknown> | undefined, getTags: () => Set<string>): boolean {
 		if (!rule.enabled || !rule.pattern.trim()) return false;
 		const pattern = rule.pattern.trim();
 
@@ -210,8 +232,7 @@ export default class ViewModeLockPlugin extends Plugin {
 
 		if (rule.kind === "tag") {
 			const expected = `#${pattern.replace(/^#+/, "").toLowerCase()}`;
-			const cache = this.app.metadataCache.getFileCache(file);
-			return (cache ? getAllTags(cache) : null)?.some((tag) => tag.toLowerCase() === expected) ?? false;
+			return getTags().has(expected);
 		}
 
 		const actual = frontmatter?.[pattern];
@@ -244,72 +265,50 @@ export default class ViewModeLockPlugin extends Plugin {
 			: undefined;
 	}
 
-	getSuggestionCatalog(): {
-		folders: string[];
-		tags: string[];
-		properties: string[];
-		propertyValues: Map<string, string[]>;
-	} {
-		this.ensureSuggestionIndex();
-		const activeFile = this.getActiveMarkdownFile();
-		if (activeFile) {
-			const activeCache = this.app.metadataCache.getFileCache(activeFile);
-			if (activeCache) this.metadataSuggestions.set(activeFile.path, activeCache);
+	getSuggestions(kind: LockRuleKind, property?: string): string[] {
+		const key = property === undefined ? kind : "value:" + property;
+		let entry = this.suggestions.get(key);
+		if (!entry) {
+			entry = { values: this.collectSuggestions(kind, property) };
+			this.suggestions.set(key, entry);
 		}
+		if (entry.sorted) return entry.sorted;
 
-		const tags = new Set<string>();
-		const properties = new Set<string>();
-		const propertyValues = new Map<string, Set<string>>();
-		for (const rule of this.settings.rules) {
-			if (rule.kind === "tag" && rule.pattern) tags.add(rule.pattern.replace(/^#/, ""));
-			if (rule.kind === "property" && rule.pattern) {
-				properties.add(rule.pattern);
-				if (rule.value) {
-					const values = propertyValues.get(rule.pattern) ?? new Set<string>();
-					values.add(rule.value);
-					propertyValues.set(rule.pattern, values);
-				}
-			}
+		// Rule edits only affect the merged list, not the underlying vault data.
+		const extra = new Set<string>();
+		for (const rule of this.savedSettings.rules) {
+			if (rule.kind !== kind || !rule.pattern || kind === "folder") continue;
+			let value = rule.pattern;
+			if (kind === "tag") value = value.replace(/^#/, "");
+			else if (property !== undefined) value = rule.pattern === property ? rule.value : "";
+			if (value && !entry.values.has(value)) extra.add(value);
 		}
-
-		for (const cache of this.metadataSuggestions.values()) {
-			for (const tag of getAllTags(cache) ?? []) tags.add(tag.replace(/^#/, ""));
-			for (const [key, rawValue] of Object.entries(cache.frontmatter ?? {})) {
-				if (key === "position") continue;
-				properties.add(key);
-				for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
-					if (value === null || value === undefined || typeof value === "object") continue;
-					const text = String(value).trim();
-					if (!text) continue;
-					const values = propertyValues.get(key) ?? new Set<string>();
-					values.add(text);
-					propertyValues.set(key, values);
-				}
-			}
-		}
-
-		return {
-			folders: this.app.vault.getAllFolders().map((folder) => folder.path).filter(Boolean).sort(),
-			tags: [...tags].sort(),
-			properties: [...properties].sort(),
-			propertyValues: new Map([...propertyValues].map(([key, values]) => [key, [...values].sort()]))
-		};
+		entry.sorted = [...entry.values, ...extra].sort();
+		return entry.sorted;
 	}
 
-	private ensureSuggestionIndex(): void {
-		if (this.suggestionIndexReady) return;
-		this.suggestionIndexReady = true;
-		this.rebuildSuggestionIndex();
-	}
-
-	private rebuildSuggestionIndex(): void {
-		// This runs only when suggestions are first requested (and once more if
-		// Obsidian finishes resolving metadata afterward). Note contents are not read.
-		this.metadataSuggestions.clear();
+	private collectSuggestions(kind: LockRuleKind, property?: string): Set<string> {
+		if (kind === "folder") return new Set(this.app.vault.getAllFolders().map(folder => folder.path).filter(Boolean));
+		const values = new Set<string>();
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			const cache = this.app.metadataCache.getFileCache(file);
-			if (cache) this.metadataSuggestions.set(file.path, cache);
+			if (!cache) continue;
+			if (kind === "tag") {
+				for (const tag of getAllTags(cache) ?? []) values.add(tag.replace(/^#/, ""));
+			} else if (property === undefined) {
+				for (const name of Object.keys(cache.frontmatter ?? {})) {
+					if (name !== "position") values.add(name);
+				}
+			} else if (property !== "position" && cache.frontmatter && Object.hasOwn(cache.frontmatter, property)) {
+				const raw: unknown = cache.frontmatter[property];
+				for (const value of Array.isArray(raw) ? raw : [raw]) {
+					if (value == null || typeof value === "object") continue;
+					const text = String(value).trim();
+					if (text) values.add(text);
+				}
+			}
 		}
+		return values;
 	}
 
 	private async toggleCurrentNoteLock(file: TFile): Promise<void> {

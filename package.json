@@ -1,6 +1,6 @@
 {
   "name": "obsidian-view-mode-lock",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "An Obsidian plugin for locking Markdown notes to reading view.",
   "main": "main.js",

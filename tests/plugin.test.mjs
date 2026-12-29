@@ -27,7 +27,7 @@ async function setup(settings = {}) {
 	const views = ["a.md", "b.md"].map(path => new MarkdownView(path));
 	const obsidian = {
 		Plugin: class {}, AbstractInputSuggest: class {}, TFile, MarkdownView,
-		PluginSettingTab: class { containerEl = { isConnected: false }; },
+		PluginSettingTab: class { containerEl = { isConnected: false }; hide() {} },
 		Platform: {}, getLanguage: () => "en", getAllTags: cache => cache.tags,
 		Notice: class { constructor(message) { notices.push(message); } }
 	};
@@ -43,6 +43,7 @@ async function setup(settings = {}) {
 		fileManager: { processFrontMatter: (file, update) => update(file.frontmatter) }
 	};
 	for (const key of ["register", "registerEvent", "addCommand", "addSettingTab"]) plugin[key] = () => {};
+	plugin.register = cleanup => { plugin.cleanup = cleanup; };
 	plugin.loadData = () => settings;
 	plugin.saveData = () => {};
 	await plugin.onload();
@@ -112,4 +113,72 @@ test("failed save restores the most recent successful settings", async () => {
 	await plugin.toggleGlobalLock();
 	assert.equal(plugin.settings.globalLockEnabled, true);
 	assert.match(notices.at(-1), /Could not save/);
+});
+
+test("suggestions scan only requested data and reuse it until vault changes", async () => {
+	const { plugin, events } = await setup({ rules: [rule("tag", "custom", "reading")] });
+	let scans = 0;
+	const files = Array.from({ length: 10000 }, (_, i) => ({
+		tags: ["#tag" + i], frontmatter: { status: ["Done", "Next", null], number: i }
+	}));
+	plugin.app.vault.getMarkdownFiles = () => { scans++; return files; };
+	plugin.app.vault.getAllFolders = () => [{ path: "docs" }];
+	plugin.tab.getSettingDefinitions();
+	assert.deepEqual([...plugin.getSuggestions("folder")], ["docs"]);
+	assert.equal(scans, 0);
+	const tags = plugin.getSuggestions("tag");
+	assert.equal(tags.length, 10001);
+	for (let i = 0; i < 20; i++) assert.equal(plugin.getSuggestions("tag"), tags);
+	assert.equal(scans, 1);
+	plugin.settings.rules[0].pattern = "new";
+	await plugin.saveSettings();
+	assert.ok(plugin.getSuggestions("tag").includes("new"));
+	assert.equal(scans, 1);
+	files.pop();
+	events.deleted();
+	events.resolved();
+	assert.equal(scans, 1);
+	assert.ok(!plugin.getSuggestions("tag").includes("tag9999"));
+	assert.deepEqual([...plugin.getSuggestions("property")], ["number", "status"]);
+	assert.deepEqual([...plugin.getSuggestions("property", "status")], ["Done", "Next"]);
+});
+
+test("multiple tag rules read tags only once per decision", async () => {
+	const rules = Array.from({ length: 20 }, (_, i) => rule("tag", "tag" + i, "reading"));
+	const { plugin, file } = await setup({ rules });
+	let reads = 0;
+	Object.defineProperty(file, "tags", { get() { reads++; return ["#TAG19"]; } });
+	assert.equal(plugin.getDecision(file), "reading");
+	assert.equal(reads, 1);
+});
+
+test("typing coalesces saves and closing settings flushes edits", async () => {
+	const { plugin } = await setup();
+	const writes = [];
+	plugin.saveData = snapshot => writes.push(snapshot.overrideProperty);
+	for (const char of "Projects") {
+		plugin.settings.overrideProperty = char;
+		plugin.scheduleSave();
+	}
+	assert.equal(writes.length, 0);
+	await delay(350);
+	assert.deepEqual(writes, ["s"]);
+	plugin.settings.overrideProperty = "last";
+	plugin.scheduleSave();
+	plugin.tab.hide();
+	await plugin.saving;
+	assert.deepEqual(writes, ["s", "last"]);
+});
+
+test("unload saves pending edits once without changing any views", async () => {
+	const { plugin, views } = await setup();
+	let writes = 0;
+	plugin.saveData = () => { writes++; };
+	plugin.settings.globalLockEnabled = true;
+	plugin.queueEnforcement();
+	plugin.scheduleSave();
+	plugin.cleanup();
+	await delay(350);
+	assert.equal(writes, 1);
+	assert.ok(views.every(view => view.getMode() === "source"));
 });
