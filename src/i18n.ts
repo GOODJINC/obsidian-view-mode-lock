@@ -41,6 +41,7 @@ export interface Translations {
 	chooseOrEnterValue: string;
 	newRuleDesc: string;
 	addRule: string;
+	deleteRule: string;
 	propertyConflict: string;
 	saveError: string;
 	viewError: string;
@@ -94,8 +95,9 @@ const EN: Translations = {
 	propertyValue: "Property value",
 	propertyValueDesc: "The rule matches when the property has this exact value.",
 	chooseOrEnterValue: "Choose or enter a value",
-	newRuleDesc: "Add another folder, tag, or property rule.",
+	newRuleDesc: "Use + to add a folder, tag, or property rule.",
 	addRule: "Add rule",
+	deleteRule: "Delete rule",
 	propertyConflict: "Note unchanged. Choose a dedicated lock property in settings to protect existing data.",
 	saveError: "Could not save settings. Restored the last saved settings.",
 	viewError: "Could not change the view mode.",
@@ -149,8 +151,9 @@ const KO: Translations = {
 	propertyValue: "속성값",
 	propertyValueDesc: "속성값이 정확히 일치할 때 규칙을 적용합니다.",
 	chooseOrEnterValue: "값을 선택하거나 입력",
-	newRuleDesc: "폴더, 태그 또는 속성 규칙을 추가합니다.",
+	newRuleDesc: "오른쪽 위의 + 버튼으로 폴더, 태그 또는 속성 규칙을 추가하세요.",
 	addRule: "규칙 추가",
+	deleteRule: "규칙 삭제",
 	propertyConflict: "기존 정보를 보호하기 위해 노트를 변경하지 않았습니다. 설정에서 잠금 전용 속성명을 지정해 주세요.",
 	saveError: "저장에 실패해 마지막으로 저장된 설정으로 복구했습니다.",
 	viewError: "보기 모드를 변경하지 못했습니다.",

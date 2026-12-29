@@ -2,9 +2,10 @@ import {
 	AbstractInputSuggest,
 	App,
 	PluginSettingTab,
+	requireApiVersion,
 	Setting,
-	type SettingDefinition,
-	type SettingDefinitionItem
+	SettingGroup,
+	type ExtraButtonComponent
 } from "obsidian";
 import { getTranslations } from "./i18n";
 import type ViewModeLockPlugin from "./main";
@@ -78,6 +79,21 @@ class ValueSuggest extends AbstractInputSuggest<string> {
 	}
 }
 
+interface SettingsRow {
+	name: string;
+	desc: string;
+	aliases?: string[];
+	searchable?: boolean;
+	render: (setting: Setting) => void | (() => void);
+}
+
+interface SettingsSection {
+	type: "group";
+	heading: string;
+	items: SettingsRow[];
+	extraButtons?: ((button: ExtraButtonComponent) => void)[];
+}
+
 export class ViewModeLockSettingTab extends PluginSettingTab {
 	private legacyCleanups: Array<() => void> = [];
 
@@ -89,62 +105,53 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		this.renderLegacySettings();
 	}
 
-	getSettingDefinitions(): SettingDefinitionItem[] {
-		const translations = getTranslations();
-		const ruleItems: SettingDefinition[] = this.plugin.settings.rules.map((rule, index) => ({
-			name: translations.rule(index + 1),
-			desc: rule.enabled ? translations.enabled : translations.disabled,
-			aliases: [translations.folder, translations.tag, translations.property],
-			render: (setting) => this.renderRule(setting, rule)
-		}));
-
+	getSettingDefinitions(): SettingsSection[] {
+		const t = getTranslations();
+		const intro = (desc: string): SettingsRow => ({
+			name: "",
+			desc,
+			searchable: false,
+			render: setting => setting.settingEl.addClass("view-mode-lock-intro")
+		});
+		const rules = this.plugin.settings.rules;
 		return [
 			{
-				name: translations.deviceBehaviorHeading,
-				desc: translations.deviceBehaviorDesc,
-				render: (setting) => {
-					setting.setHeading();
-				}
-			},
-			...(["desktop", "tablet", "phone"] as const).map((device): SettingDefinition => ({
-				name: translations[device],
-				desc: translations[`${device}Desc`],
-				render: (setting) => this.addDevicePolicyControl(setting, device)
-			})),
-			{
-				name: translations.basicRulesHeading,
-				desc: translations.basicRulesDesc,
-				render: (setting) => {
-					setting.setHeading();
-				}
+				type: "group",
+				heading: t.deviceBehaviorHeading,
+				items: [
+					intro(t.deviceBehaviorDesc),
+					...(["desktop", "tablet", "phone"] as const).map((device): SettingsRow => ({
+						name: t[device],
+						desc: t[`${device}Desc`],
+						render: setting => this.addDevicePolicyControl(setting, device)
+					}))
+				]
 			},
 			{
-				name: translations.lockAllName,
-				desc: translations.lockAllDesc,
-				render: (setting) => this.addGlobalControl(setting)
+				type: "group",
+				heading: t.basicRulesHeading,
+				items: [
+					intro(t.basicRulesDesc),
+					{ name: t.lockAllName, desc: t.lockAllDesc, render: setting => this.addGlobalControl(setting) },
+					{ name: t.overrideName, desc: t.overrideDesc, render: setting => this.addOverrideControl(setting) }
+				]
 			},
 			{
-				name: translations.overrideName,
-				desc: translations.overrideDesc,
-				render: (setting) => this.addOverrideControl(setting)
-			},
-			{
-				name: translations.rulesHeading,
-				desc: translations.rulesDesc,
-				render: (setting) => {
-					setting.setHeading();
-				}
-			},
-			{
-				type: "list",
-				cls: "view-mode-lock-rule-list",
-				items: ruleItems,
-				emptyState: translations.newRuleDesc,
-				onDelete: (index) => void this.deleteRule(index),
-				addItem: {
-					name: translations.addRule,
-					action: () => void this.addRule()
-				}
+				type: "group",
+				heading: t.rulesHeading,
+				extraButtons: [button => {
+					button.setIcon("plus").setTooltip(t.addRule).onClick(() => void this.addRule());
+				}],
+				items: [
+					intro(t.rulesDesc),
+					...rules.map((rule, index): SettingsRow => ({
+						name: t.rule(index + 1),
+						desc: rule.enabled ? t.enabled : t.disabled,
+						aliases: [t.folder, t.tag, t.property],
+						render: setting => this.renderRule(setting, rule)
+					})),
+					...(rules.length ? [] : [intro(t.newRuleDesc)])
+				]
 			}
 		];
 	}
@@ -187,6 +194,10 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				})
 		);
+
+		setting.addExtraButton(button => {
+			button.setIcon("trash-2").setTooltip(translations.deleteRule).onClick(() => void this.deleteRule(rule));
+		});
 
 		const fields = setting.settingEl.createDiv({ cls: "view-mode-lock-rule-fields" });
 		const patternLabels = {
@@ -244,61 +255,32 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 	}
 
 	private renderLegacySettings(): void {
-		const translations = getTranslations();
 		for (const cleanup of this.legacyCleanups) cleanup();
 		this.legacyCleanups = [];
 		this.containerEl.empty();
 
-		new Setting(this.containerEl)
-			.setName(translations.deviceBehaviorHeading)
-			.setDesc(translations.deviceBehaviorDesc)
-			.setHeading();
-		for (const device of ["desktop", "tablet", "phone"] as const) {
-			const setting = new Setting(this.containerEl)
-				.setName(translations[device])
-				.setDesc(translations[`${device}Desc`]);
-			this.addDevicePolicyControl(setting, device);
+		for (const section of this.getSettingDefinitions()) {
+			let list: HTMLElement;
+			if (requireApiVersion("1.11.0")) {
+				const group = new SettingGroup(this.containerEl).setHeading(section.heading);
+				for (const button of section.extraButtons ?? []) group.addExtraButton(button);
+				list = group.listEl;
+			} else {
+				const heading = new Setting(this.containerEl).setName(section.heading).setHeading();
+				for (const button of section.extraButtons ?? []) heading.addExtraButton(button);
+				list = this.containerEl.createDiv({ cls: "view-mode-lock-legacy-group" });
+			}
+			for (const item of section.items) {
+				const row = new Setting(list).setName(item.name).setDesc(item.desc);
+				const cleanup = item.render(row);
+				if (cleanup) this.legacyCleanups.push(cleanup);
+			}
 		}
-
-		new Setting(this.containerEl)
-			.setName(translations.basicRulesHeading)
-			.setDesc(translations.basicRulesDesc)
-			.setHeading();
-
-		this.addGlobalControl(new Setting(this.containerEl)
-			.setName(translations.lockAllName)
-			.setDesc(translations.lockAllDesc));
-
-		this.addOverrideControl(new Setting(this.containerEl)
-			.setName(translations.overrideName)
-			.setDesc(translations.overrideDesc));
-
-		new Setting(this.containerEl)
-			.setName(translations.rulesHeading)
-			.setDesc(translations.rulesDesc)
-			.setHeading();
-
-		for (const [index, rule] of this.plugin.settings.rules.entries()) {
-			const card = this.containerEl.createDiv();
-			const ruleSetting = new Setting(card)
-				.setName(translations.rule(index + 1))
-				.setDesc(rule.enabled ? translations.enabled : translations.disabled);
-			const cleanup = this.renderRule(ruleSetting, rule);
-			ruleSetting.addExtraButton((button) =>
-				button.setIcon("trash-2").onClick(() => void this.deleteRule(index))
-			);
-			this.legacyCleanups.push(cleanup);
-		}
-
-		new Setting(this.containerEl)
-			.setName(translations.newRuleDesc)
-			.addButton((button) =>
-				button.setButtonText(translations.addRule).setCta().onClick(() => void this.addRule())
-			);
 	}
 
 	refreshSettings(): void {
-		this.renderLegacySettings();
+		if (requireApiVersion("1.13.0")) this.update();
+		else this.renderLegacySettings();
 	}
 
 	hide(): void {
@@ -355,7 +337,9 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		this.refreshSettings();
 	}
 
-	private async deleteRule(index: number): Promise<void> {
+	private async deleteRule(rule: LockRule): Promise<void> {
+		const index = this.plugin.settings.rules.indexOf(rule);
+		if (index < 0) return;
 		this.plugin.settings.rules.splice(index, 1);
 		await this.plugin.saveSettings();
 		this.refreshSettings();

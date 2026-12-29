@@ -1,37 +1,69 @@
-.view-mode-lock-override-property input[type="text"] {
-	width: min(260px, 100%);
+.view-mode-lock-legacy-group {
+	background: var(--background-secondary);
+	border-radius: var(--radius-l);
+	padding: 0 var(--size-4-4);
+	margin-bottom: var(--size-4-5);
 }
 
-.view-mode-lock-rule-card {
+.view-mode-lock-intro > .setting-item-control,
+.view-mode-lock-intro > .setting-item-info > .setting-item-name:empty {
+	display: none;
+}
+
+.view-mode-lock-intro > .setting-item-info {
+	margin-inline-end: 0;
+}
+
+.view-mode-lock-intro .setting-item-description {
+	margin-block-start: 0;
+	line-height: var(--line-height-normal);
+	overflow-wrap: anywhere;
+}
+
+.view-mode-lock-override-property input[type="text"] {
+	max-width: 100%;
+}
+
+.setting-item.view-mode-lock-rule-card {
+	display: flex;
 	flex-wrap: wrap;
-	margin-block: 6px;
-	padding: 10px 12px;
-	border: 0;
-	border-radius: var(--radius-m);
-	background: var(--background-secondary);
+	align-items: center;
+	row-gap: var(--size-4-3);
 }
 
 .view-mode-lock-rule-card > .setting-item-info {
-	min-width: 120px;
+	flex: 1 0 6em;
 }
 
 .view-mode-lock-rule-card > .setting-item-control {
+	flex: 0 1 auto;
 	flex-wrap: wrap;
+	min-width: 0;
+	gap: var(--size-4-2);
+}
+
+.view-mode-lock-rule-card select {
+	max-width: 100%;
 }
 
 .view-mode-lock-rule-fields {
 	flex: 1 0 100%;
-	width: 100%;
-	margin-top: 4px;
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .view-mode-lock-rule-fields > .setting-item {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
-	gap: 16px;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: var(--size-4-4);
 	align-items: center;
-	padding: 7px 0;
+	background: transparent;
 	border: 0;
+	padding: 0;
+}
+
+.view-mode-lock-rule-fields > .setting-item + .setting-item {
+	margin-top: var(--size-4-3);
 }
 
 .view-mode-lock-rule-fields .setting-item-info,
@@ -39,43 +71,17 @@
 .view-mode-lock-rule-fields input[type="text"] {
 	width: 100%;
 	min-width: 0;
+	margin: 0;
 }
 
-body.is-mobile .view-mode-lock-rule-card,
-body.is-tablet .view-mode-lock-rule-card {
-	padding: 14px 16px;
-	border-radius: 22px;
-	background: var(--background-primary);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
-}
-
-body.is-mobile .view-mode-lock-rule-card > .setting-item-control,
-body.is-tablet .view-mode-lock-rule-card > .setting-item-control {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr) auto;
-	gap: 8px;
-	width: 100%;
-}
-
-body.is-mobile .view-mode-lock-rule-fields > .setting-item,
-body.is-tablet .view-mode-lock-rule-fields > .setting-item {
-	display: block;
-	padding: 10px 0 0;
-}
-
-body.is-mobile .view-mode-lock-rule-fields .setting-item-info,
-body.is-tablet .view-mode-lock-rule-fields .setting-item-info {
-	margin-bottom: 8px;
-}
-
-body.is-mobile .view-mode-lock-rule-fields input[type="text"],
-body.is-tablet .view-mode-lock-rule-fields input[type="text"] {
-	width: 100%;
-}
-
-@media (max-width: 600px) {
-	.view-mode-lock-rule-card > .setting-item-info,
-	.view-mode-lock-rule-card > .setting-item-control {
-		width: 100%;
+@container (max-width: 420px) {
+	.view-mode-lock-rule-fields > .setting-item {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--size-4-2);
 	}
+}
+
+body.is-mobile .view-mode-lock-rule-card > .setting-item-control {
+	flex-basis: 100%;
+	justify-content: flex-start;
 }

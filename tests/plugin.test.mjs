@@ -28,11 +28,11 @@ async function setup(settings = {}) {
 	const obsidian = {
 		Plugin: class {}, AbstractInputSuggest: class {}, TFile, MarkdownView,
 		PluginSettingTab: class { containerEl = { isConnected: false }; hide() {} },
-		Platform: {}, getLanguage: () => "en", getAllTags: cache => cache.tags,
+		requireApiVersion: () => true, Platform: {}, getLanguage: () => "en", getAllTags: cache => cache.tags,
 		Notice: class { constructor(message) { notices.push(message); } }
 	};
 	runInNewContext(bundle, {
-		module: mod, require: () => obsidian, window: globalThis, structuredClone,
+		module: mod, crypto: globalThis.crypto, require: () => obsidian, window: globalThis, structuredClone,
 		console: { error() {} }
 	});
 	const plugin = new mod.exports.default();
@@ -181,4 +181,41 @@ test("unload saves pending edits once without changing any views", async () => {
 	await delay(350);
 	assert.equal(writes, 1);
 	assert.ok(views.every(view => view.getMode() === "source"));
+});
+
+test("settings keep three groups, descriptions and one plus through edits", async () => {
+	const { plugin } = await setup();
+	const tab = plugin.tab;
+	let updates = 0;
+	tab.update = () => { updates++; };
+	const check = count => {
+		const sections = tab.getSettingDefinitions();
+		assert.equal(sections.length, 3);
+		for (const section of sections) {
+			assert.equal(section.type, "group");
+			assert.ok(section.heading);
+			assert.equal(section.items[0].name, "");
+			assert.ok(section.items[0].desc);
+		}
+		const rules = sections[2];
+		assert.equal(rules.extraButtons.length, 1);
+		const button = {
+			setIcon(icon) { assert.equal(icon, "plus"); return this; },
+			setTooltip() { return this; }, onClick(fn) { this.add = fn; }
+		};
+		rules.extraButtons[0](button);
+		assert.equal(rules.items.filter(item => item.name).length, count);
+		assert.equal(rules.items.length, 1 + Math.max(1, count));
+		return button.add;
+	};
+	check(0)();
+	await delay(5);
+	check(1)();
+	await delay(5);
+	check(2);
+	await tab.deleteRule(plugin.settings.rules[0]);
+	check(1);
+	await tab.deleteRule(plugin.settings.rules[0]);
+	check(0);
+	assert.equal(updates, 4);
 });
