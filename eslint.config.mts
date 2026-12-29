@@ -1,3 +1,4 @@
+import js from "@eslint/js";
 import obsidianmd from "eslint-plugin-obsidianmd";
 import globals from "globals";
 import { defineConfig, globalIgnores } from "eslint/config";
@@ -27,5 +28,6 @@ export default defineConfig(
 			}
 		}
 	},
-	...obsidianmd.configs.recommended
+	...obsidianmd.configs.recommended.map(config => ({ ...config, ignores: [...(config.ignores ?? []), "tests/**"] })),
+	{ ...js.configs.recommended, files: ["tests/*.mjs"], languageOptions: { globals: globals.node } }
 );

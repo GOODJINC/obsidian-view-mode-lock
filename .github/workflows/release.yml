@@ -39,6 +39,7 @@ jobs:
       - name: Install dependencies and build
         run: |
           npm ci
+          npm test
           npm run build
           npm run lint
 
@@ -58,10 +59,14 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" main.js manifest.json styles.css --clobber
           else
+            notes=(--generate-notes)
+            if [[ -f "releases/$GITHUB_REF_NAME.md" ]]; then
+              notes=(--notes-file "releases/$GITHUB_REF_NAME.md")
+            fi
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag \
               --title "$GITHUB_REF_NAME" \
-              --generate-notes \
+              "${notes[@]}" \
               --draft \
               main.js manifest.json styles.css
           fi

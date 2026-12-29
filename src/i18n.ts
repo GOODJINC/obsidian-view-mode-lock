@@ -41,6 +41,10 @@ export interface Translations {
 	chooseOrEnterValue: string;
 	newRuleDesc: string;
 	addRule: string;
+	propertyConflict: string;
+	saveError: string;
+	viewError: string;
+	noteError: string;
 	commandToggleCurrent: string;
 	commandToggleGlobal: string;
 	noteLockEnabled: string;
@@ -66,11 +70,11 @@ const EN: Translations = {
 	basicRulesHeading: "Default rules",
 	basicRulesDesc: "Configure the global fallback and the property used for note-level overrides.",
 	lockAllName: "Lock all Markdown notes",
-	lockAllDesc: "Open Markdown notes in Reading view and return them to Reading view when the mode changes.",
+	lockAllDesc: "Use Reading view when no device policy, note override or rule takes priority.",
 	overrideName: "Note-level override property",
 	overrideDesc: "Default: view-mode-lock. Use reading, live-preview, or source to lock a note; use off to exempt it from all general rules.",
 	rulesHeading: "Lock rules",
-	rulesDesc: "A matching rule locks a note to its selected view mode. Note-level overrides remain higher priority.",
+	rulesDesc: "Priority: device behavior, note override, first matching rule, then global lock.",
 	rule: (number) => `Rule ${number}`,
 	enabled: "Enabled",
 	disabled: "Disabled",
@@ -92,6 +96,10 @@ const EN: Translations = {
 	chooseOrEnterValue: "Choose or enter a value",
 	newRuleDesc: "Add another folder, tag, or property rule.",
 	addRule: "Add rule",
+	propertyConflict: "Note unchanged. Choose a dedicated lock property in settings to protect existing data.",
+	saveError: "Could not save settings. Restored the last saved settings.",
+	viewError: "Could not change the view mode.",
+	noteError: "Could not save the note lock. Check the note properties.",
 	commandToggleCurrent: "Toggle lock for current note",
 	commandToggleGlobal: "Toggle global reading lock",
 	noteLockEnabled: "Reading lock enabled for this note.",
@@ -117,11 +125,11 @@ const KO: Translations = {
 	basicRulesHeading: "기본 규칙",
 	basicRulesDesc: "전체 기본 동작과 노트별 재정의에 사용할 속성을 설정합니다.",
 	lockAllName: "모든 마크다운 노트 잠금",
-	lockAllDesc: "모든 마크다운 노트를 읽기 모드로 열고 보기 모드가 변경되면 다시 읽기 모드로 전환합니다.",
+	lockAllDesc: "기기별 설정, 노트별 설정 또는 일치하는 규칙이 우선하지 않을 때 읽기 모드로 고정합니다.",
 	overrideName: "노트별 재정의 속성",
 	overrideDesc: "기본값: view-mode-lock. reading, live-preview, source로 보기 모드를 고정하거나 off로 모든 일반 규칙에서 제외할 수 있습니다.",
 	rulesHeading: "잠금 규칙",
-	rulesDesc: "조건에 맞는 노트를 선택한 보기 모드로 고정합니다. 노트별 설정이 더 높은 우선순위를 가집니다.",
+	rulesDesc: "기기별 설정 → 노트별 설정 → 첫 번째 일치 규칙 → 전체 잠금 순으로 적용합니다.",
 	rule: (number) => `규칙 ${number}`,
 	enabled: "사용",
 	disabled: "사용 안 함",
@@ -143,6 +151,10 @@ const KO: Translations = {
 	chooseOrEnterValue: "값을 선택하거나 입력",
 	newRuleDesc: "폴더, 태그 또는 속성 규칙을 추가합니다.",
 	addRule: "규칙 추가",
+	propertyConflict: "기존 정보를 보호하기 위해 노트를 변경하지 않았습니다. 설정에서 잠금 전용 속성명을 지정해 주세요.",
+	saveError: "저장에 실패해 마지막으로 저장된 설정으로 복구했습니다.",
+	viewError: "보기 모드를 변경하지 못했습니다.",
+	noteError: "잠금 설정을 저장하지 못했습니다. 노트 속성을 확인해 주세요.",
 	commandToggleCurrent: "현재 노트 잠금 전환",
 	commandToggleGlobal: "전체 읽기 모드 잠금 전환",
 	noteLockEnabled: "현재 노트의 읽기 모드 잠금을 켰습니다.",

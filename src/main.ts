@@ -14,13 +14,25 @@ type LockDecision = ViewModeLockMode | "off" | "none";
 
 export default class ViewModeLockPlugin extends Plugin {
 	settings: ViewModeLockSettings = DEFAULT_SETTINGS;
-	private enforceQueued = false;
+	private timer?: number;
+	private pendingFiles = new Set<TFile>();
+	private checkAll = false;
+	private savedSettings!: ViewModeLockSettings;
+	private saving = Promise.resolve();
+	private revision = 0;
+	private tab!: ViewModeLockSettingTab;
 	private readonly metadataSuggestions = new Map<string, CachedMetadata>();
 	private suggestionIndexReady = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
-		this.addSettingTab(new ViewModeLockSettingTab(this.app, this));
+		this.savedSettings = structuredClone(this.settings);
+		this.tab = new ViewModeLockSettingTab(this.app, this);
+		this.addSettingTab(this.tab);
+		this.register(() => window.clearTimeout(this.timer));
+		this.registerEvent(this.app.workspace.on("file-open", (file) => {
+			if (file) this.queueEnforcement(file);
+		}));
 		const translations = getTranslations();
 
 		this.addCommand({
@@ -44,7 +56,7 @@ export default class ViewModeLockPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on("layout-change", () => this.queueEnforcement()));
 		this.registerEvent(this.app.metadataCache.on("changed", (file, _data, cache) => {
 			this.metadataSuggestions.set(file.path, cache);
-			if (file === this.getActiveMarkdownFile()) this.queueEnforcement();
+			this.queueEnforcement(file);
 		}));
 		this.registerEvent(this.app.metadataCache.on("deleted", (file) => {
 			this.metadataSuggestions.delete(file.path);
@@ -53,6 +65,7 @@ export default class ViewModeLockPlugin extends Plugin {
 			if (this.suggestionIndexReady) this.rebuildSuggestionIndex();
 		}));
 		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+			this.queueEnforcement();
 			const cached = this.metadataSuggestions.get(oldPath);
 			this.metadataSuggestions.delete(oldPath);
 			if (cached && file instanceof TFile) this.metadataSuggestions.set(file.path, cached);
@@ -71,7 +84,7 @@ export default class ViewModeLockPlugin extends Plugin {
 				tablet: this.normalizeDevicePolicy(stored?.devicePolicies?.tablet),
 				phone: this.normalizeDevicePolicy(stored?.devicePolicies?.phone)
 			},
-			overrideProperty: stored?.overrideProperty?.trim() || DEFAULT_SETTINGS.overrideProperty,
+			overrideProperty: typeof stored?.overrideProperty === "string" && stored.overrideProperty.trim() || DEFAULT_SETTINGS.overrideProperty,
 			rules: Array.isArray(stored?.rules) ? stored.rules.filter(this.isValidRule).map((rule) => ({
 				...rule,
 				mode: rule.mode ?? "reading"
@@ -79,21 +92,47 @@ export default class ViewModeLockPlugin extends Plugin {
 		};
 	}
 
-	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+	async saveSettings(): Promise<boolean> {
+		const snapshot = structuredClone(this.settings);
+		const revision = ++this.revision;
+		const save = this.saving.then(async () => {
+			await this.saveData(snapshot);
+			this.savedSettings = snapshot;
+		});
+		this.saving = save.catch(() => undefined);
+		try {
+			await save;
+		} catch (error) {
+			console.error(error);
+			if (revision === this.revision) {
+				this.settings = structuredClone(this.savedSettings);
+				if (this.tab.containerEl.isConnected) this.tab.refreshSettings();
+				new Notice(getTranslations().saveError);
+				this.queueEnforcement();
+			}
+			return false;
+		}
+		if (revision === this.revision) this.queueEnforcement();
+		return true;
 	}
 
-	async enforceActiveView(): Promise<void> {
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (view) await this.enforceView(view);
-	}
-
-	private queueEnforcement(): void {
-		if (this.enforceQueued) return;
-		this.enforceQueued = true;
-		window.setTimeout(() => {
-			this.enforceQueued = false;
-			void this.enforceActiveView();
+	private queueEnforcement(file?: TFile): void {
+		if (file) this.pendingFiles.add(file);
+		else this.checkAll = true;
+		if (this.timer !== undefined) return;
+		this.timer = window.setTimeout(() => {
+			this.timer = undefined;
+			const all = this.checkAll;
+			const files = this.pendingFiles;
+			this.checkAll = false;
+			this.pendingFiles = new Set();
+			for (const { view } of this.app.workspace.getLeavesOfType("markdown")) {
+				if (!(view instanceof MarkdownView) || !view.file || (!all && !files.has(view.file))) continue;
+				void this.enforceView(view).catch((error: unknown) => {
+					console.error(error);
+					new Notice(getTranslations().viewError);
+				});
+			}
 		}, 0);
 	}
 
@@ -276,26 +315,40 @@ export default class ViewModeLockPlugin extends Plugin {
 	private async toggleCurrentNoteLock(file: TFile): Promise<void> {
 		const translations = getTranslations();
 		const next: Exclude<LockDecision, "none"> = this.getRulesDecision(file) === "reading" ? "off" : "reading";
-		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
-			const properties = this.toRecord(frontmatter);
-			if (properties) properties[this.settings.overrideProperty] = next;
-		});
+		const key = this.settings.overrideProperty;
+		const conflict = new Error("Property in use");
+		try {
+			await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
+				const properties = this.toRecord(frontmatter);
+				if (!properties || ["__proto__", "constructor", "prototype"].includes(key)) throw conflict;
+				if (Object.hasOwn(properties, key)) {
+					const value = properties[key];
+					if (typeof value !== "string" || !["reading", "source", "live-preview", "off"].includes(value.trim().toLowerCase())) {
+						throw conflict;
+					}
+				}
+				properties[key] = next;
+			});
+		} catch (error) {
+			if (error !== conflict) console.error(error);
+			new Notice(error === conflict ? translations.propertyConflict : translations.noteError);
+			return;
+		}
 
 		const devicePolicy = this.settings.devicePolicies[this.getCurrentDeviceKind()];
 		new Notice(devicePolicy === "follow-rules"
 			? next === "reading" ? translations.noteLockEnabled : translations.noteLockDisabled
 			: translations.noteSettingSavedDeviceOverride);
-		await this.enforceActiveView();
+		this.queueEnforcement(file);
 	}
 
 	private async toggleGlobalLock(): Promise<void> {
 		const translations = getTranslations();
 		this.settings.globalLockEnabled = !this.settings.globalLockEnabled;
-		await this.saveSettings();
+		if (!await this.saveSettings()) return;
 		const devicePolicy = this.settings.devicePolicies[this.getCurrentDeviceKind()];
 		new Notice(devicePolicy === "follow-rules"
 			? this.settings.globalLockEnabled ? translations.globalLockEnabled : translations.globalLockDisabled
 			: translations.globalSettingSavedDeviceOverride);
-		await this.enforceActiveView();
 	}
 }

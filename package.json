@@ -1,12 +1,13 @@
 {
   "name": "obsidian-view-mode-lock",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "An Obsidian plugin for locking Markdown notes to reading view.",
   "main": "main.js",
   "license": "MIT",
   "repository": "https://github.com/GOODJINC/obsidian-view-mode-lock",
   "scripts": {
+    "test": "node --test tests/plugin.test.mjs",
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production",
     "lint": "eslint ."

@@ -134,7 +134,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 						toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
 							this.plugin.settings.globalLockEnabled = value;
 							await this.plugin.saveSettings();
-							await this.plugin.enforceActiveView();
 						})
 					);
 				}
@@ -152,7 +151,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 								const property = value.trim();
 								this.plugin.settings.overrideProperty = property || DEFAULT_SETTINGS.overrideProperty;
 								await this.plugin.saveSettings();
-								await this.plugin.enforceActiveView();
 							})
 					);
 				}
@@ -304,7 +302,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				toggle.setValue(this.plugin.settings.globalLockEnabled).onChange(async (value) => {
 					this.plugin.settings.globalLockEnabled = value;
 					await this.plugin.saveSettings();
-					await this.plugin.enforceActiveView();
 				})
 			);
 
@@ -319,7 +316,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 						const property = value.trim();
 						this.plugin.settings.overrideProperty = property || DEFAULT_SETTINGS.overrideProperty;
 						await this.plugin.saveSettings();
-						await this.plugin.enforceActiveView();
 					})
 			);
 		overrideSetting.settingEl.addClass("view-mode-lock-override-property");
@@ -349,7 +345,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			);
 	}
 
-	private refreshSettings(): void {
+	refreshSettings(): void {
 		this.renderLegacySettings();
 	}
 
@@ -364,7 +360,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				.onChange(async (value) => {
 					this.plugin.settings.devicePolicies[device] = value as DevicePolicy;
 					await this.plugin.saveSettings();
-					await this.plugin.enforceActiveView();
 				})
 		);
 	}
@@ -390,6 +385,5 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 
 	private async saveRules(): Promise<void> {
 		await this.plugin.saveSettings();
-		await this.plugin.enforceActiveView();
 	}
 }

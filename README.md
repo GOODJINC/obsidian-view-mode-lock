@@ -56,7 +56,7 @@ Supported values:
 | `source` | Lock to Source mode |
 | `off` | Exempt the note from general rules when the device follows existing rules |
 
-The property name can be changed in the plugin settings.
+Use a dedicated lock property. You can change its name in settings. The note command leaves unrecognized values untouched. A value such as `reading` or `off` is treated as a lock setting.
 
 ### Priority
 
@@ -86,6 +86,7 @@ Then reload Obsidian and enable **View Mode Lock** under Community plugins.
 
 ```bash
 npm install
+npm test
 npm run build
 npm run lint
 ```
