@@ -15,6 +15,12 @@ type LockDecision = ViewModeLockMode | "off" | "none";
 
 export default class ViewModeLockPlugin extends Plugin {
 	settings: ViewModeLockSettings = DEFAULT_SETTINGS;
+	private readonly tabModes = new WeakMap<object, {
+		file: TFile;
+		opened: boolean;
+		original?: ViewModeLockMode;
+		applied?: ViewModeLockMode;
+	}>();
 	private timer?: number;
 	private pendingFiles = new Set<TFile>();
 	private checkAll = false;
@@ -75,6 +81,9 @@ export default class ViewModeLockPlugin extends Plugin {
 			this.queueEnforcement();
 		}));
 
+		// Some direct mode changes do not emit layout-change. Check only the
+		// active locked view, without re-evaluating rules on every tick.
+		this.registerInterval(window.setInterval(() => this.checkActiveMode(), 350));
 		this.app.workspace.onLayoutReady(() => this.queueEnforcement());
 	}
 
@@ -83,6 +92,7 @@ export default class ViewModeLockPlugin extends Plugin {
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			...stored,
+			applyOnOpen: stored?.applyOnOpen === true,
 			devicePolicies: {
 				desktop: this.normalizeDevicePolicy(stored?.devicePolicies?.desktop),
 				tablet: this.normalizeDevicePolicy(stored?.devicePolicies?.tablet),
@@ -94,6 +104,16 @@ export default class ViewModeLockPlugin extends Plugin {
 				mode: rule.mode ?? "reading"
 			})) : []
 		};
+		this.discardEmptyRules();
+	}
+
+	private keepRule(this: void, rule: LockRule): boolean {
+		return rule.kind !== "folder" || rule.mode !== "reading" || !rule.enabled
+			|| !!rule.pattern.trim() || !!rule.value.trim();
+	}
+
+	discardEmptyRules(): void {
+		this.settings.rules = this.settings.rules.filter(this.keepRule);
 	}
 
 	scheduleSave(): void {
@@ -111,6 +131,7 @@ export default class ViewModeLockPlugin extends Plugin {
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = undefined;
 		const snapshot = structuredClone(this.settings);
+		snapshot.rules = snapshot.rules.filter(this.keepRule);
 		const revision = ++this.revision;
 		const save = this.saving.then(async () => {
 			await this.saveData(snapshot);
@@ -155,21 +176,49 @@ export default class ViewModeLockPlugin extends Plugin {
 		}, 0);
 	}
 
+	private checkActiveMode(): void {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view?.file) return;
+		const tracked = this.tabModes.get(view.leaf ?? view);
+		if (!tracked?.applied || tracked.opened || tracked.file !== view.file) return;
+		const changed = tracked.applied === "reading"
+			? view.getMode() !== "preview"
+			: view.getMode() !== "source" || (view.getState().source === true) !== (tracked.applied === "source");
+		if (changed) this.queueEnforcement(view.file);
+	}
+
 	private async enforceView(view: MarkdownView): Promise<void> {
 		if (!view.file) return;
 
-		const decision = this.getDecision(view.file);
-		if (decision === "off" || decision === "none" || this.isAlreadyInMode(view, decision)) return;
+		const file = view.file;
+		const key = view.leaf ?? view;
+		const previous = this.tabModes.get(key);
+		const sameFile = previous?.file === file;
+		const decision = this.getDecision(file);
+		const onOpen = this.settings.applyOnOpen
+			&& this.settings.devicePolicies[this.getCurrentDeviceKind()] === "follow-rules";
+		if (onOpen && sameFile && previous.opened) return;
 
 		const state = view.getState();
-		await view.setState({ ...state, ...this.toViewState(decision) }, { history: false });
-	}
-
-	private isAlreadyInMode(view: MarkdownView, decision: ViewModeLockMode): boolean {
-		if (decision === "reading") return view.getMode() === "preview";
-		if (view.getMode() !== "source") return false;
-		const state = view.getState();
-		return decision === "source" ? state.source === true : state.source !== true;
+		const current = view.getMode() === "preview" ? "reading" : state.source === true ? "source" : "live-preview";
+		const inherited = previous?.applied === current ? previous.original : undefined;
+		const unlocked = decision === "off" || decision === "none";
+		// Restore only a mode that this tab inherited from our last change.
+		const target = unlocked ? inherited : decision;
+		const next = {
+			file,
+			opened: onOpen && (!unlocked || !!this.app.metadataCache.getFileCache(file)),
+			original: unlocked ? undefined : (sameFile ? previous.original : inherited) ?? (current !== target ? current : undefined),
+			applied: unlocked ? undefined : decision
+		};
+		this.tabModes.set(key, next);
+		if (!target || current === target) return;
+		try {
+			await view.setState({ ...state, ...this.toViewState(target) }, { history: false });
+		} catch (error) {
+			if (this.tabModes.get(key) === next) this.tabModes.delete(key);
+			throw error;
+		}
 	}
 
 	private toViewState(mode: ViewModeLockMode): Record<string, unknown> {

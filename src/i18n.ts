@@ -12,6 +12,8 @@ export interface Translations {
 	followRules: string;
 	forceReading: string;
 	disableLock: string;
+	applyOnOpen: string;
+	applyOnOpenDesc: string;
 	basicRulesHeading: string;
 	basicRulesDesc: string;
 	lockAllName: string;
@@ -68,6 +70,8 @@ const EN: Translations = {
 	followRules: "Follow existing rules",
 	forceReading: "Always use Reading view",
 	disableLock: "Disable locking",
+	applyOnOpen: "Apply on open only",
+	applyOnOpenDesc: "Allow manual changes after opening a note. Always use Reading view on this device still takes priority.",
 	basicRulesHeading: "Default rules",
 	basicRulesDesc: "Configure the global fallback and the property used for note-level overrides.",
 	lockAllName: "Lock all Markdown notes",
@@ -124,6 +128,8 @@ const KO: Translations = {
 	followRules: "기존 규칙 따르기",
 	forceReading: "항상 읽기 모드",
 	disableLock: "잠금 사용 안 함",
+	applyOnOpen: "열 때만 적용",
+	applyOnOpenDesc: "노트를 연 뒤에는 보기 모드를 자유롭게 바꿀 수 있습니다. 기기별 ‘항상 읽기 모드’는 계속 우선합니다.",
 	basicRulesHeading: "기본 규칙",
 	basicRulesDesc: "전체 기본 동작과 노트별 재정의에 사용할 속성을 설정합니다.",
 	lockAllName: "모든 마크다운 노트 잠금",
@@ -180,6 +186,8 @@ const ZH_CN: Translations = {
 	followRules: "遵循现有规则",
 	forceReading: "始终使用阅读视图",
 	disableLock: "禁用锁定",
+	applyOnOpen: "仅打开时应用",
+	applyOnOpenDesc: "打开笔记后可手动切换视图。设备的“始终使用阅读视图”设置仍优先。",
 	basicRulesHeading: "默认规则",
 	basicRulesDesc: "配置全局默认行为，以及用于单篇笔记覆盖设置的属性。",
 	lockAllName: "锁定所有 Markdown 笔记",

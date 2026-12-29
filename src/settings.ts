@@ -15,6 +15,7 @@ export interface ViewModeLockSettings {
 	devicePolicies: Record<DeviceKind, DevicePolicy>;
 	/** Enables the global fallback rule: every Markdown note is locked to reading view. */
 	globalLockEnabled: boolean;
+	applyOnOpen: boolean;
 	/** Frontmatter field reserved for explicit per-note policy overrides. */
 	overrideProperty: string;
 	/** Ordered rules. The first matching rule determines the view mode. */
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS: ViewModeLockSettings = {
 		phone: "follow-rules"
 	},
 	globalLockEnabled: false,
+	applyOnOpen: false,
 	overrideProperty: "view-mode-lock",
 	rules: []
 };
@@ -132,6 +134,17 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				heading: t.basicRulesHeading,
 				items: [
 					intro(t.basicRulesDesc),
+					{
+						name: t.applyOnOpen,
+						desc: t.applyOnOpenDesc,
+						render: setting => {
+							setting.addToggle(toggle => toggle.setValue(this.plugin.settings.applyOnOpen)
+								.onChange(async value => {
+									this.plugin.settings.applyOnOpen = value;
+									await this.plugin.saveSettings();
+								}));
+						}
+					},
 					{ name: t.lockAllName, desc: t.lockAllDesc, render: setting => this.addGlobalControl(setting) },
 					{ name: t.overrideName, desc: t.overrideDesc, render: setting => this.addOverrideControl(setting) }
 				]
@@ -140,7 +153,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 				type: "group",
 				heading: t.rulesHeading,
 				extraButtons: [button => {
-					button.setIcon("plus").setTooltip(t.addRule).onClick(() => void this.addRule());
+					button.setIcon("plus").setTooltip(t.addRule).onClick(() => this.addRule());
 				}],
 				items: [
 					intro(t.rulesDesc),
@@ -284,6 +297,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 	}
 
 	hide(): void {
+		this.plugin.discardEmptyRules();
 		this.plugin.flushSettings();
 		super.hide();
 	}
@@ -324,7 +338,7 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 		);
 	}
 
-	private async addRule(): Promise<void> {
+	private addRule(): void {
 		this.plugin.settings.rules.push({
 			id: crypto.randomUUID(),
 			enabled: true,
@@ -333,7 +347,6 @@ export class ViewModeLockSettingTab extends PluginSettingTab {
 			value: "",
 			mode: "reading"
 		});
-		await this.plugin.saveSettings();
 		this.refreshSettings();
 	}
 

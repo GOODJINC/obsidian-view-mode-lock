@@ -21,28 +21,28 @@ class MarkdownView {
 }
 const rule = (kind, pattern, mode) => ({ id: pattern, kind, pattern, mode, enabled: true, value: "done" });
 
-async function setup(settings = {}) {
+async function setup(settings = {}, language = "en") {
 	const events = {}, notices = [], mod = {};
 	const on = (name, fn) => { events[name] = fn; };
 	const views = ["a.md", "b.md"].map(path => new MarkdownView(path));
 	const obsidian = {
 		Plugin: class {}, AbstractInputSuggest: class {}, TFile, MarkdownView,
-		PluginSettingTab: class { containerEl = { isConnected: false }; hide() {} },
-		requireApiVersion: () => true, Platform: {}, getLanguage: () => "en", getAllTags: cache => cache.tags,
+		PluginSettingTab: class { containerEl = { isConnected: false }; hide() {} update() {} },
+		requireApiVersion: () => true, Platform: {}, getLanguage: () => language, getAllTags: cache => cache.tags,
 		Notice: class { constructor(message) { notices.push(message); } }
 	};
 	runInNewContext(bundle, {
-		module: mod, crypto: globalThis.crypto, require: () => obsidian, window: globalThis, structuredClone,
+		module: mod, crypto: globalThis.crypto, require: () => obsidian, window: { setTimeout, clearTimeout, setInterval: () => 1 }, structuredClone,
 		console: { error() {} }
 	});
 	const plugin = new mod.exports.default();
 	plugin.app = {
-		workspace: { on, onLayoutReady() {}, getLeavesOfType: () => views.map(view => ({ view })) },
+		workspace: { on, getActiveViewOfType: () => views[0], onLayoutReady() {}, getLeavesOfType: () => views.map(view => ({ view })) },
 		metadataCache: { on, getFileCache: file => file },
 		vault: { on },
 		fileManager: { processFrontMatter: (file, update) => update(file.frontmatter) }
 	};
-	for (const key of ["register", "registerEvent", "addCommand", "addSettingTab"]) plugin[key] = () => {};
+	for (const key of ["registerInterval", "register", "registerEvent", "addCommand", "addSettingTab"]) plugin[key] = () => {};
 	plugin.register = cleanup => { plugin.cleanup = cleanup; };
 	plugin.loadData = () => settings;
 	plugin.saveData = () => {};
@@ -218,4 +218,69 @@ test("settings keep three groups, descriptions and one plus through edits", asyn
 	await tab.deleteRule(plugin.settings.rules[0]);
 	check(0);
 	assert.equal(updates, 4);
+});
+
+test("fresh install and abandoned default rows leave no saved rules", async () => {
+	const {plugin} = await setup(null);
+	assert.equal(plugin.settings.rules.length, 0);
+	plugin.tab.addRule();
+	await plugin.saveSettings();
+	assert.equal(plugin.savedSettings.rules.length, 0);
+	plugin.tab.hide();
+	assert.equal(plugin.settings.rules.length, 0);
+	const old = await setup({rules: [{...rule("folder", "", "reading"), value: ""}, rule("tag", "draft", "source")]});
+	assert.equal(old.plugin.settings.rules.length, 1);
+});
+
+test("same-tab navigation restores only plugin changes, per tab", async () => {
+	const {plugin, views} = await setup({rules:[rule("folder", "Docs", "reading")]});
+	for (const view of views) view.file = new TFile("Docs/locked.md");
+	views[1].state = {mode:"preview"};
+	for (const view of views) {
+		await plugin.enforceView(view);
+		assert.equal(view.getMode(), "preview");
+		view.file = new TFile("free.md");
+		await plugin.enforceView(view);
+	}
+	assert.equal(views[0].getMode(), "source");
+	assert.equal(views[0].state.source, false);
+	assert.equal(views[1].getMode(), "preview");
+});
+
+test("open only permits manual edits until navigation, strict device policy wins", async () => {
+	const {plugin, views:[view]} = await setup({globalLockEnabled:true, applyOnOpen:true});
+	await plugin.enforceView(view);
+	assert.equal(view.getMode(), "preview");
+	view.state = {mode:"source", source:true};
+	await plugin.enforceView(view);
+	assert.equal(view.getMode(), "source");
+	view.file = new TFile("another.md");
+	await plugin.enforceView(view);
+	assert.equal(view.getMode(), "preview");
+	view.state = {mode:"source", source:true};
+	plugin.settings.devicePolicies.desktop = "force-reading";
+	await plugin.enforceView(view);
+	assert.equal(view.getMode(), "preview");
+});
+
+test("simplified Chinese, Korean and fallback settings", async () => {
+	for (const [language, title] of [["zh","设备行为"],["zh-CN","设备行为"],["zh-Hans","设备行为"],["ko","기기별 동작"],["zh-TW","Device behavior"],["fr","Device behavior"]]) {
+		const {plugin} = await setup({}, language);
+		assert.equal(plugin.tab.getSettingDefinitions()[0].heading, title);
+	}
+});
+
+test("strict mode catches silent switches and open-only leaves them alone", async () => {
+	const {plugin, views:[view]} = await setup({globalLockEnabled:true});
+	await plugin.enforceView(view);
+	view.state = {mode:"source"};
+	plugin.checkActiveMode();
+	await delay(10);
+	assert.equal(view.getMode(), "preview");
+	plugin.settings.applyOnOpen = true;
+	await plugin.enforceView(view);
+	view.state = {mode:"source"};
+	plugin.checkActiveMode();
+	await delay(10);
+	assert.equal(view.getMode(), "source");
 });
