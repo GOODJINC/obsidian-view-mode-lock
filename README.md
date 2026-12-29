@@ -1,100 +1,80 @@
 # View Mode Lock
 
-English | [한국어](https://github.com/GOODJINC/obsidian-view-mode-lock/blob/main/README.ko.md)
+**English** · [한국어](https://github.com/GOODJINC/obsidian-view-mode-lock/blob/main/README.ko.md) · [简体中文](https://github.com/GOODJINC/obsidian-view-mode-lock/blob/main/README.zh-CN.md)
 
-Lock Obsidian notes to Reading, Live Preview, or Source mode.
+[![Release](https://img.shields.io/github/v/release/GOODJINC/obsidian-view-mode-lock)](https://github.com/GOODJINC/obsidian-view-mode-lock/releases/latest) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27view-mode-lock%27%5D.downloads&label=Obsidian%20downloads&color=7c3aed)](https://community.obsidian.md/plugins/view-mode-lock) [![MIT](https://img.shields.io/github/license/GOODJINC/obsidian-view-mode-lock)](https://github.com/GOODJINC/obsidian-view-mode-lock/blob/main/LICENSE)
 
-## Features
+Choose how Markdown notes open in Obsidian. Keep a dashboard in **Reading**, write drafts in **Live Preview**, or open templates in **Source**. Lock the mode or apply it only when a note opens.
 
-- Lock every Markdown note to Reading view.
-- Choose separate locking behavior for desktop, tablet, and phone.
-- Create rules by folder, tag, or property value.
-- Override rules for individual notes.
-- Works on desktop, mobile, and tablet.
-- Supports English, Korean and Simplified Chinese.
-- Uses Obsidian's metadata cache to stay lightweight.
+[**Install via Obsidian**](https://community.obsidian.md/plugins/view-mode-lock) · [Release notes](https://github.com/GOODJINC/obsidian-view-mode-lock/releases/latest) · [Report an issue](https://github.com/GOODJINC/obsidian-view-mode-lock/issues)
 
-## Usage
+Requires Obsidian 1.8.7 or later on desktop, tablet or phone. The interface follows Obsidian’s language setting and supports English, Korean and Simplified Chinese. Other languages use English.
 
-Open **Settings → View Mode Lock**.
+## Try it with a dashboard
 
-- Enable **Lock all Markdown notes** to make Reading view the default for every note.
-- Choose whether each device follows the rules, always uses Reading view, or disables locking.
-- Add a rule to select a folder, tag, or property value and its locked view mode.
-- Suggested folders, tags, properties, and property values appear while typing.
+1. Install and enable **View Mode Lock** under **Settings → Community plugins**.
+2. Open **Settings → View Mode Lock**. A fresh install has no rules.
+3. Click **+** beside **Lock rules**, choose **Folder** and **Reading**, then select your dashboard folder.
+4. Open a note in that folder. To edit occasionally, turn on **Default rules → Apply on open only**. You can then switch modes manually until you leave the note.
 
-New installations start with no rules. Use **+** beside **Lock rules** to add one. Untouched blank folder rules are discarded.
+By default, the plugin keeps the selected mode active. It controls the view, not file permissions. When you navigate to an unlocked note in the same tab, it restores the previous mode if its own change is still active.
 
-Enable **Apply on open only** to choose the initial view and allow manual changes until you navigate away. Strict locking is the default. The device setting **Always use Reading view** still enforces Reading view. When you navigate to an unlocked note in the same tab, the plugin restores the previous mode if its own change is still active.
+## How rules work
 
-Folder rules include subfolders. If multiple rules match, the first matching rule is used.
+The first matching enabled rule wins. Put specific exceptions before broader rules. For example, use these rules in this order.
 
-### Device behavior
+| Order | Condition | Mode |
+| --- | --- | --- |
+| 1 | Tag `#draft` | Live Preview |
+| 2 | Property `status` equals `published` | Reading |
+| 3 | Folder `Templates` | Source |
 
-Configure desktop, tablet, and phone independently:
+A template tagged `#draft` opens in Live Preview. Folder rules include subfolders. Tags work with or without `#`. Suggestions come from the vault. Untouched blank folder rules are discarded.
 
-| Option | Result |
-| --- | --- |
-| Follow existing rules | Use note overrides, rules, and the global lock |
-| Always use Reading view | Lock every note to Reading view on this device |
-| Disable locking | Allow view mode changes on this device |
+### Which setting wins?
 
-## Language
+1. **Device behavior** — choose separately for desktop, tablet and phone. **Always use Reading view** enforces Reading even with **Apply on open only** enabled. **Disable locking** skips all locks. **Follow existing rules** continues below.
+2. **Note-level override** — a recognized property value overrides the rules below.
+3. **Lock rules** — the first match in the list.
+4. **Lock all Markdown notes** — use Reading if nothing above applies. When off, unmatched notes are free to switch modes.
 
-View Mode Lock follows the language selected in **Obsidian → Settings → General → Language**. Korean and Simplified Chinese are available. Other languages fall back to English. The system language is not used.
+## Override one note
 
-### Note-level override
-
-Add `view-mode-lock` to a note's properties:
+Add the following property at the top of the note. If it already has a properties block, add only the middle line inside it.
 
 ```yaml
-view-mode-lock: reading
+---
+view-mode-lock: "off"
+---
 ```
-
-Supported values:
 
 | Value | Result |
 | --- | --- |
-| `reading` | Lock to Reading view |
-| `live-preview` | Lock to Live Preview |
-| `source` | Lock to Source mode |
-| `off` | Exempt the note from general rules when the device follows existing rules |
+| `reading` | Reading |
+| `live-preview` | Live Preview |
+| `source` | Source |
+| `off` | Skip general rules and the global lock |
 
-Use a dedicated lock property. You can change its name in settings. The note command leaves unrecognized values untouched. A value such as `reading` or `off` is treated as a lock setting.
+Remove the property to follow the rules again. **Note-level override property** lets you rename the field. Reserve it for this plugin. The note command preserves unrecognized values but can replace any supported value.
 
-### Priority
+## Commands and hotkeys
 
-1. Device behavior
-2. Note-level override when following existing rules
-3. Folder, tag, and property rules
-4. Global Reading lock
+- **Toggle lock for current note** writes `off` if the rules currently select Reading, or `reading` otherwise.
+- **Toggle global reading lock** switches the fallback on or off.
 
-## Commands
-
-- **Toggle lock for current note**: switches the current note between `reading` and `off`.
-- **Toggle global reading lock**: enables or disables the global lock.
-
-Assign shortcuts in **Settings → Hotkeys**. No default shortcuts are included.
+Device settings still take priority. Assign shortcuts in **Settings → Hotkeys**. None are assigned by default.
 
 ## Manual installation
 
-Copy these files into `.obsidian/plugins/view-mode-lock/`:
-
-- `main.js`
-- `manifest.json`
-- `styles.css`
-
-Then reload Obsidian and enable **View Mode Lock** under Community plugins.
+Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/GOODJINC/obsidian-view-mode-lock/releases/latest). Copy them into `.obsidian/plugins/view-mode-lock/` in your vault, reload Obsidian and enable the plugin. Keep `data.json` when upgrading to preserve your settings.
 
 ## Development
 
 ```bash
-npm install
+npm ci
 npm test
 npm run build
 npm run lint
 ```
 
-## License
-
-[MIT](LICENSE) © 2026 GOODJINC
+[MIT](https://github.com/GOODJINC/obsidian-view-mode-lock/blob/main/LICENSE) © 2026 GOODJINC

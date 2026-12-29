@@ -3,7 +3,7 @@
   "name": "View Mode Lock",
   "version": "1.4.3",
   "minAppVersion": "1.8.7",
-  "description": "Lock Markdown notes to Reading, Live Preview, or Source mode with flexible rules.",
+  "description": "Open Markdown notes in Reading, Live Preview, or Source mode by folder, tag, property, or device. Keep the mode locked or apply it only on open.",
   "author": "GOODJINC",
   "isDesktopOnly": false
 }
